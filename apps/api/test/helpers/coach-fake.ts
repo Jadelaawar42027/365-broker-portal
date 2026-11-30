@@ -2,7 +2,8 @@
  * File: apps/api/test/helpers/coach-fake.ts
  * Purpose: An in-memory stand-in for the coach service's store, so Coaching routes and views can be tested without the
  * coach database. Snapshots, excuses, pulses, the playbook, lead names and targets are plain seed values the test fills in;
- * decisions, pulses, target changes and topic overrides are recorded.
+ * decisions, pulses, target changes, score split changes and topic overrides are recorded. Without `resultsPercent` the
+ * store has no score split, as before coach rules v12.
  *
  * Functions:
  * - snapshot(brokerId, weekStart, overrides): a weekly snapshot row with sensible defaults.
@@ -54,12 +55,15 @@ export function createFakeCoachStore(
     playbook?: Record<string, unknown>;
     leadNames?: Record<string, string>;
     targets?: Record<string, number>;
+    resultsPercent?: number;
     overrides?: TopicOverrideRow[];
   } = {},
 ) {
   const overrides = seed.overrides ?? [];
   const targets = new Map(Object.entries(seed.targets ?? {}).map(([metric, target]) => [metric, { metric, target, updatedByName: "Initial targets", updatedAt: "2026-11-26T12:00:00.000Z" }]));
   const targetChanges: Array<{ metric: string; oldTarget: number | null; newTarget: number; changedByName: string; changedAt: string }> = [];
+  let split = seed.resultsPercent === undefined ? null : { resultsPercent: seed.resultsPercent, updatedByName: "Initial split", updatedAt: "2026-11-30T12:00:00.000Z" };
+  const splitChanges: Array<{ oldResultsPercent: number | null; newResultsPercent: number; changedByName: string; changedAt: string }> = [];
   const snapshots = seed.snapshots ?? [];
   const excuses = seed.excuses ?? [];
   const pulses = seed.pulses ?? [];
@@ -94,11 +98,21 @@ export function createFakeCoachStore(
       targetChanges.unshift({ metric: input.metric, oldTarget: row.target, newTarget: input.target, changedByName: input.userName, changedAt });
       return { oldTarget: row.target };
     },
+    scoreSplit: async () => split,
+    scoreSplitChanges: async (limit) => splitChanges.slice(0, limit),
+    setScoreSplit: async (input) => {
+      if (!split) return null;
+      const changedAt = new Date().toISOString();
+      const old = split.resultsPercent;
+      split = { resultsPercent: input.resultsPercent, updatedByName: input.userName, updatedAt: changedAt };
+      splitChanges.unshift({ oldResultsPercent: old, newResultsPercent: input.resultsPercent, changedByName: input.userName, changedAt });
+      return { oldResultsPercent: old };
+    },
     topicOverrides: async (weekStarts, brokerId) =>
       latest(overrides.filter((o) => weekStarts.includes(o.weekStart) && (!brokerId || o.brokerId === brokerId))),
     brokerTopicOverrides: async (brokerId) => latest(overrides.filter((o) => o.brokerId === brokerId)),
     setTopicOverride: async (input) =>
       void overrides.push({ brokerId: input.brokerId, weekStart: input.weekStart, topic: input.topic, note: input.note, setByName: input.userName, setAt: new Date(Date.now() + overrides.length).toISOString() }),
   } satisfies CoachStore;
-  return { store, decisions, pulses, targetChanges, overrides };
+  return { store, decisions, pulses, targetChanges, splitChanges, overrides };
 }

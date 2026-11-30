@@ -4,7 +4,8 @@
  * matching health adapter uses (app.deps.coachDb, opened once from COACH_DATABASE_URL). It stays inside coach_portal's
  * grants: SELECT on coach.weekly_snapshot, config, excuse_checks and excuse_decisions, SELECT (id, name) on coach.leads, INSERT on excuse_decisions,
  * INSERT/UPDATE on manager_pulse, SELECT and UPDATE (target and who/when) on metric_targets, SELECT/INSERT on
- * metric_target_changes and SELECT/INSERT on topic_overrides (append-only); nothing in the portal's own schema. Every query is a postgres.js tagged template
+ * metric_target_changes, SELECT and UPDATE (results percent and who/when) on score_split, SELECT/INSERT on
+ * score_split_changes and SELECT/INSERT on topic_overrides (append-only); nothing in the portal's own schema. Every query is a postgres.js tagged template
  * on that connection's client, so values are always sent as parameters; dates are sent as ISO strings cast to
  * timestamptz, because the Drizzle driver leaves postgres.js without a Date serializer.
  *
@@ -26,6 +27,11 @@
  * - targetChanges(limit): the target change log, newest first.
  * - setTarget(input): changes one metric's target and logs the change in one transaction; returns the old target, or
  *   null (nothing changed) when the metric has no target row.
+ * - scoreSplit(): the behaviour / results score split with who changed it last and when, or null before coach rules v12
+ *   (no score_split table yet).
+ * - scoreSplitChanges(limit): the score split change log, newest first (empty before rules v12).
+ * - setScoreSplit(input): changes the results percent and logs the change in one transaction; returns the old percent, or
+ *   null when there is no split row.
  * - topicOverrides(weekStarts, brokerId): the newest 1:1 topic override per broker and week for the given weeks (one broker or all).
  * - brokerTopicOverrides(brokerId): the newest override per week for one broker.
  * - setTopicOverride(input): appends an override for a broker and week (topic null clears it).
@@ -89,6 +95,10 @@ export type CoachStore = ReturnType<typeof createCoachStore>;
 
 export function createCoachStore(coachDb: Database) {
   const sql = coachDb.$client;
+  const hasScoreSplit = async () => {
+    const [row] = await sql<Array<{ ok: boolean }>>`SELECT to_regclass('coach.score_split') IS NOT NULL AS ok`;
+    return row?.ok === true;
+  };
 
   return {
     async weeks(): Promise<Array<{ weekStart: string; isoWeek: string }>> {
@@ -205,6 +215,37 @@ export function createCoachStore(coachDb: Database) {
           INSERT INTO coach.metric_target_changes (metric, old_target, new_target, changed_by_user_id, changed_by_name)
           VALUES (${input.metric}, ${row.target}, ${input.target}, ${input.userId}, ${input.userName})`;
         return { oldTarget: row.target };
+      });
+    },
+
+    async scoreSplit(): Promise<{ resultsPercent: number; updatedByName: string; updatedAt: string } | null> {
+      if (!(await hasScoreSplit())) return null;
+      const [row] = await sql<Array<{ resultsPercent: number; updatedByName: string; updatedAt: Date }>>`
+        SELECT results_percent::float8 AS "resultsPercent", updated_by_name AS "updatedByName", updated_at AS "updatedAt" FROM coach.score_split`;
+      return row ? { ...row, updatedAt: new Date(row.updatedAt).toISOString() } : null;
+    },
+
+    async scoreSplitChanges(limit: number): Promise<Array<{ oldResultsPercent: number | null; newResultsPercent: number; changedByName: string; changedAt: string }>> {
+      if (!(await hasScoreSplit())) return [];
+      const rows = await sql<Array<{ oldResultsPercent: number | null; newResultsPercent: number; changedByName: string; changedAt: Date }>>`
+        SELECT old_results_percent::float8 AS "oldResultsPercent", new_results_percent::float8 AS "newResultsPercent",
+               changed_by_name AS "changedByName", changed_at AS "changedAt"
+        FROM coach.score_split_changes ORDER BY changed_at DESC, id DESC LIMIT ${limit}`;
+      return rows.map((r) => ({ ...r, changedAt: new Date(r.changedAt).toISOString() }));
+    },
+
+    async setScoreSplit(input: { resultsPercent: number; userId: string; userName: string }): Promise<{ oldResultsPercent: number } | null> {
+      return sql.begin(async (tx) => {
+        const [row] = await tx<Array<{ resultsPercent: number }>>`
+          SELECT results_percent::float8 AS "resultsPercent" FROM coach.score_split FOR UPDATE`;
+        if (!row) return null;
+        await tx`
+          UPDATE coach.score_split SET results_percent = ${input.resultsPercent}, updated_by_user_id = ${input.userId},
+            updated_by_name = ${input.userName}, updated_at = now()`;
+        await tx`
+          INSERT INTO coach.score_split_changes (old_results_percent, new_results_percent, changed_by_user_id, changed_by_name)
+          VALUES (${row.resultsPercent}, ${input.resultsPercent}, ${input.userId}, ${input.userName})`;
+        return { oldResultsPercent: row.resultsPercent };
       });
     },
 

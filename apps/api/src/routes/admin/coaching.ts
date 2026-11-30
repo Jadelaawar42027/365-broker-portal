@@ -21,12 +21,14 @@ import {
   coachingBrokerResponseSchema,
   coachingMetricSchema,
   coachingOverviewResponseSchema,
+  coachingScoreSplitBodySchema,
   coachingTargetBodySchema,
   coachingTargetsResponseSchema,
   excuseDecisionBodySchema,
   pulseBodySchema,
   topicOverrideBodySchema,
   targetFromInput,
+  splitRangeError,
   targetRangeError,
   type CoachingMetricId,
 } from "@bp/shared";
@@ -182,13 +184,38 @@ export function registerAdminCoachingRoutes(app: FastifyInstance): void {
   r.get("/v1/admin/coaching/targets", { schema: { response: { 200: coachingTargetsResponseSchema } } }, async () => {
     const coach = requireCoach(app);
     const known = new Set<string>(COACHING_METRICS);
-    const [targets, changes] = await Promise.all([coach.targets(), coach.targetChanges(50)]);
+    const [targets, changes, split, splitChanges] = await Promise.all([coach.targets(), coach.targetChanges(50), coach.scoreSplit(), coach.scoreSplitChanges(50)]);
     const order = (m: string) => COACHING_METRICS.indexOf(m as CoachingMetricId);
     return {
       targets: targets.filter((t) => known.has(t.metric)).sort((a, b) => order(a.metric) - order(b.metric)) as Array<(typeof targets)[number] & { metric: CoachingMetricId }>,
       changes: changes.filter((c) => known.has(c.metric)) as Array<(typeof changes)[number] & { metric: CoachingMetricId }>,
+      split,
+      splitChanges,
     };
   });
+
+  r.put(
+    "/v1/admin/coaching/score-split",
+    { schema: { body: coachingScoreSplitBodySchema, response: { 200: z.object({ ok: z.literal(true), resultsPercent: z.number() }) } } },
+    async (request) => {
+      const coach = requireCoach(app);
+      const actor = currentActor(request);
+      const { resultsPercent } = request.body;
+      const problem = splitRangeError(resultsPercent);
+      if (problem) throw badRequest(problem);
+      const saved = await coach.setScoreSplit({ resultsPercent, userId: actor.userId, userName: actor.name });
+      if (!saved) throw notFound("The coach service has no score split yet.");
+      await writeAudit(app.deps.db, {
+        actorUserId: actor.userId,
+        action: "coaching.score_split_changed",
+        entityType: "user",
+        entityId: actor.userId,
+        before: { resultsPercent: saved.oldResultsPercent, behaviourPercent: 100 - saved.oldResultsPercent },
+        after: { resultsPercent, behaviourPercent: 100 - resultsPercent },
+      });
+      return { ok: true as const, resultsPercent };
+    },
+  );
 
   r.put(
     "/v1/admin/coaching/targets/:metric",
