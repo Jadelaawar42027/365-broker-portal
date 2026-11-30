@@ -11,6 +11,11 @@
  * - targetToInput(metric, target): the stored target as the number typed in the form (0.8 becomes 80 for a percentage).
  * - targetFromInput(metric, input): the typed number as the stored target (80 becomes 0.8 for a percentage).
  * - targetRangeError(metric, input): why a typed target is out of range or not allowed, or null when it can be saved.
+ * - splitRangeError(resultsPercent): why a typed score split is not allowed (a whole percentage from 0 to 100), or null.
+ *
+ * The score split (coach rules v12+) sets how much results and behaviour weigh in the score: results take
+ * `resultsPercent`, behaviour the rest. It is edited on the same page and logged the same way as the targets. In the
+ * targets response, `split` is null until the coach service has the score split.
  */
 import { z } from "zod";
 import { coachingMetricSchema, type CoachingMetricId } from "./api-coaching";
@@ -85,11 +90,36 @@ export const coachingTargetChangeSchema = z.object({
 });
 export type CoachingTargetChange = z.infer<typeof coachingTargetChangeSchema>;
 
+export function splitRangeError(resultsPercent: number): string | null {
+  if (!Number.isInteger(resultsPercent) || resultsPercent < 0 || resultsPercent > 100) return "Enter a whole percentage from 0 to 100.";
+  return null;
+}
+
+export const coachingScoreSplitSchema = z.object({
+  resultsPercent: z.number(),
+  updatedByName: z.string(),
+  updatedAt: z.string(),
+});
+export type CoachingScoreSplit = z.infer<typeof coachingScoreSplitSchema>;
+
+export const coachingScoreSplitChangeSchema = z.object({
+  oldResultsPercent: z.number().nullable(),
+  newResultsPercent: z.number(),
+  changedByName: z.string(),
+  changedAt: z.string(),
+});
+export type CoachingScoreSplitChange = z.infer<typeof coachingScoreSplitChangeSchema>;
+
 export const coachingTargetsResponseSchema = z.object({
   targets: z.array(coachingTargetSchema),
   changes: z.array(coachingTargetChangeSchema),
+  split: coachingScoreSplitSchema.nullable(),
+  splitChanges: z.array(coachingScoreSplitChangeSchema),
 });
 export type CoachingTargetsResponse = z.infer<typeof coachingTargetsResponseSchema>;
 
 export const coachingTargetBodySchema = z.object({ value: z.number().finite() });
 export type CoachingTargetBody = z.infer<typeof coachingTargetBodySchema>;
+
+export const coachingScoreSplitBodySchema = z.object({ resultsPercent: z.number().finite() });
+export type CoachingScoreSplitBody = z.infer<typeof coachingScoreSplitBodySchema>;
