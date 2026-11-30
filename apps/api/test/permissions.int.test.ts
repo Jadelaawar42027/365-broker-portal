@@ -117,6 +117,7 @@ function adminRoutes(brokerId: string, brokerStepId: string, chapterId = brokerS
     ["GET", "/v1/admin/coaching/targets"],
     ["PUT", `/v1/admin/coaching/brokers/${brokerId}/topic`, { weekStart: "2026-11-16", topic: "x", note: "" }],
     ["PUT", "/v1/admin/coaching/targets/call_quality", { value: 1 }],
+    ["PUT", "/v1/admin/coaching/score-split", { resultsPercent: 70 }],
   ];
 }
 
