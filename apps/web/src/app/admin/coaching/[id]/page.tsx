@@ -21,6 +21,8 @@
  * - valueDetail(detail): closed value's context line ("1 close without a value in GHL"), or null.
  * - targetText(metric, target, placeholder): the target, plus " (placeholder)" when it is still to be set.
  * - showingDetail(detail): showing conversion's context line ("2 completed · 1 booked · first showing 3 days median · 2 leads pending"), or null.
+ * - closesDetail(detail): "2 won; 1 under $150K counts as half a close" when small deals count as part of a close, or null.
+ * - splitText(split): the week's score split in words ("results 70% and behaviour 30%"), from the snapshot's metric weights.
  * - metricDetail(metric, detail): the context line shown under a metric's name, or null.
  */
 import {
@@ -32,6 +34,7 @@ import {
   windowLabel,
   scoreBand,
   coachingMetricGroup,
+  scoreSplitOf,
   type CoachingBrokerResponse,
   type CoachingMetricId,
 } from "@bp/shared";
@@ -107,6 +110,22 @@ function valueDetail(detail: Record<string, number | null> | null): string | nul
   return `${missing} ${missing === 1 ? "close" : "closes"} without a value in GHL`;
 }
 
+function closesDetail(detail: Record<string, number | null> | null): string | null {
+  const small = detail?.small_deals;
+  const under = detail?.small_deal_under;
+  if (typeof small !== "number" || small <= 0 || typeof under !== "number") return null;
+  const won = typeof detail?.closes_won === "number" ? detail.closes_won : null;
+  const factor = detail?.small_deal_factor;
+  const part = factor === 0.5 ? "half a close" : typeof factor === "number" ? `${factor} of a close` : "part of a close";
+  return `${won === null ? "" : `${won} won; `}${small} under ${MONEY.format(under)} ${small === 1 ? "counts" : "count"} as ${part}`;
+}
+
+function splitText(split: { behaviour: number; results: number } | null): string {
+  if (!split) return "behaviour and results";
+  if (split.behaviour === split.results) return "half behaviour and half results";
+  return `results ${split.results}% and behaviour ${split.behaviour}%`;
+}
+
 function targetText(metric: CoachingMetricId, target: number | null, placeholder: boolean): string {
   const text = formatCoachingTarget(metric, target);
   return placeholder && target !== null ? `${text} (placeholder)` : text;
@@ -118,6 +137,7 @@ function metricDetail(metric: CoachingMetricId, detail: Record<string, number | 
   if (metric === "showing_conversion") return showingDetail(detail);
   if (metric === "hot_pipeline") return hotDetail(detail);
   if (metric === "closed_value") return valueDetail(detail);
+  if (metric === "closes") return closesDetail(detail);
   return null;
 }
 
@@ -256,7 +276,7 @@ export default async function BrokerCoachingPage({
 
                 <Card as="section" className="px-6 py-5">
                   <h2 className="text-xl font-bold">All metrics</h2>
-                  <p className="mt-1 mb-3 text-[15px] text-muted">Each metric scores 0–100 points on its own; the score is their weighted average, half behaviour and half results. Results counts score against their target; other targets only set the colour. Targets can be changed under Edit targets.</p>
+                  <p className="mt-1 mb-3 text-[15px] text-muted">Each metric scores 0–100 points on its own; the score is their weighted average, {splitText(scoreSplitOf(data.metrics))}. Results counts score against their target; other targets only set the colour. Targets and the split can be changed under Edit targets.</p>
                   <div className="relative overflow-x-auto">
                     <table className="w-full min-w-[640px] border-collapse text-left">
                       <thead>

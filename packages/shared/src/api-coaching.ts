@@ -6,7 +6,8 @@
  *
  * Functions:
  * - coachingMetricGroup(metric): "behaviour" or "results", the half of the score a metric belongs to.
- * - formatCoachingValue(metric, value): "47 min", "82%", "61" (points or a count) or "$1.2M" (closed value) for a metric value, "—" when unknown.
+ * - scoreSplitOf(metrics): the week's behaviour / results split in whole percent from the snapshot's metric weights, or null without weights.
+ * - formatCoachingValue(metric, value): "47 min", "82%", "61" (points or a count), "1.5" (closes with a small deal counted as part of a close, coach rules v12) or "$1.2M" (closed value) for a metric value, "—" when unknown.
  * - formatCoachingTarget(metric, target): "≤ 30 min" or "≥ 85%" for a target, "—" when there is none.
  * - formatWorkMinutes(value): working minutes as "47 min" or "2.5 h", "—" when unknown.
  * - formatPoints(points): a metric's own 0-100 points as "56", "—" when unknown.
@@ -69,6 +70,19 @@ const BEHAVIOUR_METRICS: ReadonlySet<CoachingMetricId> = new Set([
 
 export function coachingMetricGroup(metric: CoachingMetricId): "behaviour" | "results" {
   return BEHAVIOUR_METRICS.has(metric) ? "behaviour" : "results";
+}
+
+export function scoreSplitOf(metrics: Array<{ metric: CoachingMetricId; weight: number | null }>): { behaviour: number; results: number } | null {
+  let behaviour = 0;
+  let total = 0;
+  for (const m of metrics) {
+    if (typeof m.weight !== "number") continue;
+    total += m.weight;
+    if (coachingMetricGroup(m.metric) === "behaviour") behaviour += m.weight;
+  }
+  if (total <= 0) return null;
+  const b = Math.round((behaviour / total) * 100);
+  return { behaviour: b, results: 100 - b };
 }
 
 const MINUTE_METRICS: ReadonlySet<CoachingMetricId> = new Set(["responsiveness"]);
@@ -213,6 +227,7 @@ export const coachingBrokerResponseSchema = z.object({
       metric: coachingMetricSchema,
       value: z.number().nullable(),
       points: z.number().nullable(),
+      weight: z.number().nullable(),
       target: z.number().nullable(),
       targetPlaceholder: z.boolean(),
       status: coachingStatusSchema,
@@ -265,6 +280,7 @@ export function formatCoachingValue(metric: CoachingMetricId, value: number | nu
   if (value === null) return "—";
   if (MINUTE_METRICS.has(metric)) return formatWorkMinutes(value);
   if (MONEY_METRICS.has(metric)) return COMPACT_USD.format(value);
+  if (metric === "closes" && !Number.isInteger(value)) return String(Math.round(value * 10) / 10);
   if (POINT_METRICS.has(metric)) return String(Math.round(value));
   return `${Math.round(value * 100)}%`;
 }

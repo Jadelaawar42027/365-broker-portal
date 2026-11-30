@@ -22,6 +22,7 @@
  *   parts the rating is made of: the share of calls followed up within 2 working hours and the share with a next contact booked).
  * - exampleText(metric, facts): what happened on one lead, in plain words, or null without facts.
  * - count(n, one, many): "1 close" or "3 closes".
+ * - closesText(closes, detail): "2 closes", or "2 closes (1 under $150K, counted as half)" when small deals count as part of a close.
  * - resultsLine(cells): showings, hot leads, closes and closed value, each with its time window.
  * - movement(metric, before, after): whether a metric improved, stayed about the same or got worse between two weeks.
  * - phrase(metric, value): a metric's value in words for "went from ... to ..." ("about 6 working hours", "54%", "59 out of 100").
@@ -294,6 +295,16 @@ function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+export function closesText(closes: number, detail: Record<string, number | null> | null): string {
+  const won = typeof detail?.closes_won === "number" ? detail.closes_won : closes;
+  const small = typeof detail?.small_deals === "number" ? detail.small_deals : 0;
+  const under = detail?.small_deal_under;
+  if (!small || typeof under !== "number") return count(won, "close", "closes");
+  const factor = detail?.small_deal_factor;
+  const part = factor === 0.5 ? "half" : typeof factor === "number" ? `${factor} of a close` : "part";
+  return `${count(won, "close", "closes")} (${small} under ${MONEY.format(under)}, counted as ${part})`;
+}
+
 export function resultsLine(cells: Partial<Record<CoachingMetricId, OneOnOneCell>>): string {
   const value = (m: CoachingMetricId) => cells[m]?.value ?? null;
   const showings = value("showings_completed");
@@ -303,7 +314,7 @@ export function resultsLine(cells: Partial<Record<CoachingMetricId, OneOnOneCell
   const parts = [
     showings === null ? "showings: not enough data yet" : `${count(showings, "showing", "showings")} in the last 90 days`,
     hot === null ? "hot leads: not enough data yet" : `${count(hot, "hot lead", "hot leads")} right now`,
-    closes === null ? "closes: not enough data yet" : `${count(closes, "close", "closes")}${closed === null ? "" : ` worth ${MONEY.format(closed)}`} in the last 12 months`,
+    closes === null ? "closes: not enough data yet" : `${closesText(closes, cells.closes?.detail ?? null)}${closed === null ? "" : ` worth ${MONEY.format(closed)}`} in the last 12 months`,
   ];
   return parts.join(" · ");
 }
