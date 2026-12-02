@@ -106,7 +106,7 @@ describe("buildOverview", () => {
       expect(charlie.reason).toBe("Off target: on-time touches 54% (≥ 57%)");
       expect(charlie.topic).toBe("Consistent follow-ups");
       expect(charlie.details.focus).toEqual({
-        topic: "Consistent follow-ups", question: "Which leads slipped through?", agree: ["Task list every morning"], source: "behaviour", setBy: null, note: null, automaticTopic: null,
+        topic: "Consistent follow-ups", question: "Which leads slipped through?", agree: ["Task list every morning"], action: "Task list every morning", source: "behaviour", setBy: null, note: null, automaticTopic: null, why: "46% of follow-ups that were due were late or missed.",
       });
       const james = o.needsOneOnOne[1]!;
       expect(james.topic).toBe("Same-day replies");

@@ -55,6 +55,8 @@ export type SnapshotRow = {
       target_placeholder?: boolean;
       status: string;
       sample: number;
+      numerator?: number | null;
+      denominator?: number | null;
       window_days?: number | null;
       detail?: Record<string, number | null>;
       evidence?: Array<{ leadId: string; at: string; note: string; facts?: Record<string, string | number | boolean | null> }>;

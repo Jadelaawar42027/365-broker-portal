@@ -2,6 +2,7 @@
  * File: packages/shared/test/coaching-one-on-one.test.ts
  * Purpose: Unit tests for the "Needs a 1:1 this week" details: what's slipping (behaviour only, largest gap first),
  * this week's focus (never a results metric, never next step, an empty case; an admin's override; the results review),
+ * the focus's "why" line (counts, singular and plural, the share fallback, time and ratings, results review, override),
  * "+N more", the plain sentences and example leads (with follow-up consistency gaps), the results line, and last week's
  * focus with the "same focus for 3 weeks" flag.
  *
@@ -15,6 +16,7 @@ import {
   buildOneOnOneDetails,
   exampleText,
   focusMetric,
+  focusReason,
   NO_BEHAVIOUR_GAPS,
   ONLY_NEXT_STEP_GAP,
   resultsLine,
@@ -22,6 +24,7 @@ import {
   slippingMetrics,
   slippingSentence,
   splitShown,
+  targetTime,
   weeklyFocus,
   workTime,
   type OneOnOneCell,
@@ -90,8 +93,8 @@ describe("this week's focus", () => {
       previous: null, twoBack: null, playbook, leadName: () => null, ghlUrl: () => null,
     });
     expect(d.focus).toEqual({
-      topic: "Consistent follow-ups", question: "Which leads slipped through?", agree: ["Task list every morning", "A date on every lead"],
-      source: "behaviour", setBy: null, note: null, automaticTopic: null,
+      topic: "Consistent follow-ups", question: "Which leads slipped through?", agree: ["Task list every morning", "A date on every lead"], action: "Task list every morning",
+      source: "behaviour", setBy: null, note: null, automaticTopic: null, why: "56% of follow-ups that were due were late or missed.",
     });
   });
 
@@ -102,8 +105,14 @@ describe("this week's focus", () => {
       override: { topic: "Hand-offs from setters", note: "Two setter leads waited a day", setBy: "Shelly" },
     });
     expect(d.focus).toEqual({
-      topic: "Hand-offs from setters", question: "", agree: [], source: "override", setBy: "Shelly", note: "Two setter leads waited a day", automaticTopic: "Consistent follow-ups",
+      topic: "Hand-offs from setters", question: "", agree: [], action: null, source: "override", setBy: "Shelly", note: "Two setter leads waited a day", automaticTopic: "Consistent follow-ups", why: null,
     });
+  });
+
+  it("the one action is the playbook's action when it has one, else its first thing to agree", () => {
+    const withAction = { ...playbook, on_time_touches: { ...playbook.on_time_touches, action: "Act on every deadline." } };
+    expect(weeklyFocus({ on_time_touches: amber(0.444, 0.571, 44.4, 10) }, withAction)?.action).toBe("Act on every deadline.");
+    expect(weeklyFocus({ on_time_touches: amber(0.444, 0.571, 44.4, 10) }, playbook)?.action).toBe("Task list every morning");
   });
 
   it("a cleared override (no topic) falls back to the automatic topic", () => {
@@ -118,6 +127,37 @@ describe("this week's focus", () => {
       previousOverride: { topic: "Hand-offs from setters", note: "", setBy: "Aj" },
     });
     expect(d.lastWeek).toEqual({ text: "Last week: Hand-offs from setters (set by Aj)", direction: null, stuck: false });
+  });
+});
+
+describe("the focus's why line", () => {
+  const why = (metric: Parameters<typeof focusReason>[0]["metric"], c: OneOnOneCell) => focusReason({ source: "behaviour", metric }, c, "");
+  it("counts what fell short when the snapshot has the numbers", () => {
+    expect(why("follow_consistency", red(0.375, 0.6, 37.5, 10, { numerator: 3, denominator: 8 }))).toBe("5 of 8 active leads went over a week without contact in the last 30 days.");
+    expect(why("on_time_touches", amber(0.8, 0.9, 80, 10, { numerator: 8, denominator: 10 }))).toBe("2 of 10 follow-ups that were due were late or missed.");
+    expect(why("on_time_touches", amber(0.9, 1, 90, 10, { numerator: 9, denominator: 10 }))).toBe("1 of 10 follow-ups that were due was late or missed.");
+    expect(why("promises_kept", red(0, 0.6, 0, 10, { numerator: 0, denominator: 1 }))).toBe("1 of 1 promise to clients was not kept on time.");
+  });
+  it("falls back to the share without counts", () => {
+    expect(why("follow_consistency", red(0.4, 0.6, 40, 10))).toBe("60% of active leads went over a week without contact in the last 30 days.");
+    expect(why("promises_kept", red(0.75, 0.8, 75, 10))).toBe("25% of promises to clients were not kept on time.");
+  });
+  it("speaks in plain words for time and ratings", () => {
+    expect(why("speed_to_follow", amber(55, 60, 55, 10, { detail: { fast_share: 0.4 } }))).toBe("After 60% of calls, the client did not hear back within 2 working hours.");
+    expect(why("speed_to_follow", amber(55, 60, 55, 10))).toBe("Follow-up after calls rates 55 out of 100; the target is 60.");
+    expect(why("responsiveness", red(150, 60, 40, 10))).toBe(`Clients typically wait ${workTime(150)} for a reply; the target is ${targetTime(60)}.`);
+    expect(why("call_quality", amber(52, 58, 52, 10))).toBe("Calls rate 52 out of 100 on the call checklist; the target is 58.");
+  });
+  it("explains a results review with the results line, and says nothing for an admin's override", () => {
+    expect(focusReason({ source: "results", metric: null }, undefined, "2 showings in 28 days")).toBe("Day-to-day work is close to target, but results are behind: 2 showings in 28 days.");
+    expect(focusReason({ source: "override", metric: null }, undefined, "x")).toBeNull();
+  });
+  it("is part of the details: the first slipping metric's sentence", () => {
+    const d = buildOneOnOneDetails({
+      current: { follow_consistency: red(0.375, 0.6, 37.5, 10, { numerator: 3, denominator: 8 }) },
+      previous: null, twoBack: null, playbook, leadName: () => null, ghlUrl: () => null,
+    });
+    expect(d.focus?.why).toBe("5 of 8 active leads went over a week without contact in the last 30 days.");
   });
 });
 

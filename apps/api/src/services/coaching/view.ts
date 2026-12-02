@@ -12,8 +12,8 @@
  * - median(values): the median of a list of numbers, or null for an empty list.
  * - sumContext(snapshots, key): the sum of a numeric context figure across snapshots, or null when none has it.
  * - cellsOf(snapshot): every metric's cell from a snapshot, keyed by metric.
- * - oneOnOneCells(snapshot): every metric's status, value, target, points, weight, detail and evidence, for the 1:1 details.
- * - coachingEntries(playbook): the playbook's coaching entries (topic, question, things to agree) by metric; plain strings are skipped.
+ * - oneOnOneCells(snapshot): every metric's status, value, target, points, weight, numerator, denominator, detail and evidence, for the 1:1 details.
+ * - coachingEntries(playbook): the playbook's coaching entries (topic, question, things to agree, the one action) by metric; plain strings are skipped.
  * - evidenceLeadIds(snapshots): every lead id behind the behaviour metrics' evidence, to look up their names.
  * - toOverride(row): a stored topic override as the 1:1 logic takes it (set by the admin's first name), or null.
  * - topicSource(focus): where a week's topic came from (behaviour gap, results review or an admin's override), for the broker page.
@@ -69,7 +69,20 @@ function oneOnOneCells(snapshot: SnapshotRow): Partial<Record<CoachingMetricId, 
     COACHING_METRICS.map((m) => {
       const c = cell(snapshot, m);
       const raw = snapshot.metrics[m];
-      return [m, { status: c.status, value: c.value, target: c.target, points: c.points, weight: c.weight, detail: raw?.detail ?? null, evidence: raw?.evidence ?? [] }];
+      return [
+        m,
+        {
+          status: c.status,
+          value: c.value,
+          target: c.target,
+          points: c.points,
+          weight: c.weight,
+          numerator: typeof raw?.numerator === "number" ? raw.numerator : null,
+          denominator: typeof raw?.denominator === "number" ? raw.denominator : null,
+          detail: raw?.detail ?? null,
+          evidence: raw?.evidence ?? [],
+        },
+      ];
     }),
   );
 }
@@ -79,7 +92,12 @@ function coachingEntries(playbook: Record<string, unknown>): Partial<Record<Coac
   for (const m of COACHING_METRICS) {
     const e = playbook[m] as Partial<CoachingEntry> | string | undefined;
     if (e && typeof e === "object" && typeof e.topic === "string") {
-      out[m] = { topic: e.topic, question: typeof e.question === "string" ? e.question : "", agree: Array.isArray(e.agree) ? e.agree.filter((a): a is string => typeof a === "string") : [] };
+      out[m] = {
+        topic: e.topic,
+        question: typeof e.question === "string" ? e.question : "",
+        agree: Array.isArray(e.agree) ? e.agree.filter((a): a is string => typeof a === "string") : [],
+        ...(typeof e.action === "string" && e.action.trim() ? { action: e.action } : {}),
+      };
     }
   }
   return out;
