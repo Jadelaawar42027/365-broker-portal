@@ -121,6 +121,7 @@ const metricCellSchema = z.object({
   status: coachingStatusSchema,
   sample: z.number(),
   windowDays: z.number().nullable(),
+  filledPoints: z.number().nullable(),
 });
 
 export const coachingOneOnOneDetailsSchema = z.object({
@@ -191,6 +192,7 @@ export const coachingOverviewResponseSchema = z.object({
       brokerId: z.string(),
       name: z.string(),
       level: z.string(),
+      tag: z.enum(["Senior", "Junior", "New"]),
       score: z.number().nullable(),
       provisional: z.boolean(),
       coverage: z.number(),
@@ -210,6 +212,67 @@ export const coachingPulseSchema = z.object({
   reviewerName: z.string(),
   updatedAt: z.string(),
 });
+
+export const COACHING_WINDOW_LABELS: Record<CoachingMetricId, string> = {
+  speed_to_follow: "28 d",
+  on_time_touches: "28 d",
+  follow_consistency: "30 d",
+  next_step_coverage: "now",
+  call_quality: "28 d",
+  responsiveness: "28 d",
+  promises_kept: "28 d",
+  showing_booked: "90 d",
+  closes: "12 mo",
+  closed_value: "12 mo",
+  pipeline_movement: "90 d",
+  showing_performed: "90 d",
+};
+
+export const COACHING_METRIC_MEASURES: Record<CoachingMetricId, string> = {
+  speed_to_follow: "After each call of a minute or more, how fast the broker followed up and whether a next contact was set (0-100 points per call, averaged).",
+  on_time_touches: "Of the deadlines that fell due (first touch on a new lead, follow-up after a consultation or no-show, an agreed date, an appointment), the share met on time.",
+  follow_consistency: "Of the Active and Buy Now leads, the share with no gap longer than 10 days without contact in the last 30 days; time until a date agreed with the client does not count.",
+  next_step_coverage: "Of the Active and Buy Now leads, the share with an agreed next step still ahead right now.",
+  call_quality: "The average AI review score of the broker's calls.",
+  responsiveness: "The median working time the broker took to answer a client's message or missed call.",
+  promises_kept: "Of the promises the broker made to clients that fell due, the share kept by their due date.",
+  showing_booked: "Of the leads the broker consulted (a first call of a minute or more), the share that booked a showing within 90 days.",
+  closes: "Deals won in the last 12 months (a deal under $150K counts as half).",
+  closed_value: "The value of the deals won in the last 12 months.",
+  pipeline_movement: "Of the open 365 leads with a deal, the share that moved forward a pipeline stage in the last 90 days.",
+  showing_performed: "Of the booked showings dated in the last 90 days, the share that actually happened.",
+};
+
+export const coachingLeadRowSchema = z.object({
+  leadId: z.string(),
+  name: z.string().nullable(),
+  ghlUrl: z.string().nullable(),
+  note: z.string(),
+  reason: z.string().nullable(),
+});
+export type CoachingLeadRow = z.infer<typeof coachingLeadRowSchema>;
+
+export const coachingMetricDetailResponseSchema = z.object({
+  broker: z.object({ brokerId: z.string(), name: z.string() }),
+  week: coachingWeekSchema,
+  metric: coachingMetricSchema,
+  label: z.string(),
+  measures: z.string(),
+  window: z.string(),
+  value: z.number().nullable(),
+  numerator: z.number().nullable(),
+  denominator: z.number().nullable(),
+  sample: z.number(),
+  minSample: z.number().nullable(),
+  target: z.number().nullable(),
+  status: coachingStatusSchema,
+  filled: z.object({ points: z.number(), from: z.enum(["team_median", "fixed"]) }).nullable(),
+  available: z.boolean(),
+  missed: z.array(coachingLeadRowSchema),
+  met: z.array(coachingLeadRowSchema),
+  excluded: z.array(coachingLeadRowSchema),
+});
+export type CoachingMetricDetailResponse = z.infer<typeof coachingMetricDetailResponseSchema>;
 
 export const coachingBrokerResponseSchema = z.object({
   configured: z.boolean(),
@@ -308,7 +371,7 @@ export function formatCoachingValue(metric: CoachingMetricId, value: number | nu
 
 export function formatWorkMinutes(value: number | null): string {
   if (value === null) return "—";
-  return value >= 90 ? `${Math.round(value / 6) / 10} h` : `${Math.round(value)} min`;
+  return value >= 120 ? `${Math.round(value / 6) / 10} h` : `${Math.round(value)} min`;
 }
 
 export function formatPoints(points: number | null): string {

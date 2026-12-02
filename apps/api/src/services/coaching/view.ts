@@ -16,6 +16,9 @@
  * - coachingEntries(playbook): the playbook's coaching entries (topic, question, things to agree, the one action) by metric; plain strings are skipped.
  * - evidenceLeadIds(snapshots): every lead id behind the behaviour metrics' evidence, to look up their names.
  * - filledOf(snapshot, metric): the points a metric with no data yet counts at in the score and where they come from (coach rules v16: the team median, or a fixed number), or nulls.
+ * - brokerTag(broker): "New" for a broker still onboarding, else "Senior" or "Junior" from their level.
+ * - metricLeadIds(snapshot, metric): the lead ids behind one metric's per-lead results (coach rules v16+ snapshots), to look up their names.
+ * - buildMetricDetail(input): one broker's drill-down for one metric and week: the header numbers, what it measures, whether it counts at filled points, and every lead behind it as missed, met or excluded, with names and GHL links.
  * - staleLeadIds(snapshot): the lead ids on a snapshot's stale Active list (rules v14+), to look up their names.
  * - toOverride(row): a stored topic override as the 1:1 logic takes it (set by the admin's first name), or null.
  * - topicSource(focus): where a week's topic came from (behaviour gap, results review or an admin's override), for the broker page.
@@ -24,7 +27,11 @@
  */
 import {
   COACHING_METRICS,
+  COACHING_METRIC_LABELS,
+  COACHING_METRIC_MEASURES,
+  COACHING_WINDOW_LABELS,
   coachingMetricSchema,
+  type CoachingMetricDetailResponse,
   BEHAVIOUR_METRICS,
   buildOneOnOneDetails,
   compareCoachingRows,
@@ -59,7 +66,7 @@ export function ghlContactUrl(locationId: string | undefined, leadId: string): s
 function cell(snapshot: SnapshotRow, metric: CoachingMetricId) {
   const m = snapshot.metrics[metric];
   const status = (m && STATUSES.has(m.status) ? m.status : "unknown") as CoachingStatus;
-  return { value: m?.value ?? null, points: typeof m?.points === "number" ? m.points : null, weight: typeof m?.weight === "number" ? m.weight : null, target: m?.target ?? null, targetPlaceholder: m?.target_placeholder === true, status, sample: m?.sample ?? 0, windowDays: typeof m?.window_days === "number" ? m.window_days : null };
+  return { value: m?.value ?? null, points: typeof m?.points === "number" ? m.points : null, weight: typeof m?.weight === "number" ? m.weight : null, target: m?.target ?? null, targetPlaceholder: m?.target_placeholder === true, status, sample: m?.sample ?? 0, windowDays: typeof m?.window_days === "number" ? m.window_days : null, filledPoints: typeof m?.filled_points === "number" ? m.filled_points : null };
 }
 
 function cellsOf(snapshot: SnapshotRow) {
@@ -109,10 +116,60 @@ export function evidenceLeadIds(snapshots: SnapshotRow[]): string[] {
   return [...new Set(snapshots.flatMap((s) => BEHAVIOUR_METRICS.flatMap((m) => (s.metrics[m]?.evidence ?? []).map((e) => e.leadId))))];
 }
 
-function filledOf(snapshot: SnapshotRow, metric: CoachingMetricId): { filledPoints: number | null; filledFrom: "team_median" | "fixed" | null } {
-  const m = snapshot.metrics[metric];
+function filledOf(snapshot: SnapshotRow | null, metric: CoachingMetricId): { filledPoints: number | null; filledFrom: "team_median" | "fixed" | null } {
+  const m = snapshot?.metrics[metric];
   const from = m?.filled_from === "team_median" || m?.filled_from === "fixed" ? m.filled_from : null;
   return typeof m?.filled_points === "number" && from ? { filledPoints: m.filled_points, filledFrom: from } : { filledPoints: null, filledFrom: null };
+}
+
+export function brokerTag(broker: Pick<PortalBroker, "level" | "status">): "Senior" | "Junior" | "New" {
+  if (broker.status === "onboarding") return "New";
+  return broker.level === "senior" ? "Senior" : "Junior";
+}
+
+export function metricLeadIds(snapshot: SnapshotRow | null | undefined, metric: CoachingMetricId): string[] {
+  return [...new Set((snapshot?.metrics[metric]?.leads ?? []).map((l) => l.leadId).filter(Boolean))];
+}
+
+export function buildMetricDetail(input: {
+  broker: PortalBroker;
+  week: { weekStart: string; isoWeek: string };
+  snapshot: SnapshotRow | null;
+  metric: CoachingMetricId;
+  leadNames: Map<string, string>;
+  ghlLocationId: string | undefined;
+}): CoachingMetricDetailResponse {
+  const raw = input.snapshot?.metrics[input.metric];
+  const c = input.snapshot ? cell(input.snapshot, input.metric) : null;
+  const filled = filledOf(input.snapshot ?? null, input.metric);
+  const row = (l: { leadId: string; note: string; reason?: string }) => ({
+    leadId: l.leadId,
+    name: l.leadId ? (input.leadNames.get(l.leadId) ?? null) : null,
+    ghlUrl: l.leadId ? ghlContactUrl(input.ghlLocationId, l.leadId) : null,
+    note: l.note,
+    reason: l.reason ?? null,
+  });
+  const leads = raw?.leads ?? [];
+  return {
+    broker: { brokerId: input.broker.brokerId, name: input.broker.name },
+    week: toWeek(input.week),
+    metric: input.metric,
+    label: COACHING_METRIC_LABELS[input.metric],
+    measures: COACHING_METRIC_MEASURES[input.metric],
+    window: c?.windowDays === 90 && COACHING_WINDOW_LABELS[input.metric] === "28 d" ? "90 d (too little in 28)" : COACHING_WINDOW_LABELS[input.metric],
+    value: c?.value ?? null,
+    numerator: typeof raw?.numerator === "number" ? raw.numerator : null,
+    denominator: typeof raw?.denominator === "number" ? raw.denominator : null,
+    sample: c?.sample ?? 0,
+    minSample: typeof raw?.min_sample === "number" ? raw.min_sample : null,
+    target: c?.target ?? null,
+    status: c?.status ?? "unknown",
+    filled: filled.filledPoints !== null && filled.filledFrom ? { points: filled.filledPoints, from: filled.filledFrom } : null,
+    available: Array.isArray(raw?.leads),
+    missed: leads.filter((l) => l.outcome === "missed").map(row),
+    met: leads.filter((l) => l.outcome === "met").map(row),
+    excluded: leads.filter((l) => l.outcome === "excluded").map(row),
+  };
 }
 
 export function staleLeadIds(snapshot: SnapshotRow | null | undefined): string[] {
@@ -176,6 +233,7 @@ export function buildOverview(input: {
         brokerId: s.brokerId,
         name: broker.name,
         level: broker.level,
+        tag: brokerTag(broker),
         score: s.score,
         provisional: s.provisional,
         coverage: s.coverage,

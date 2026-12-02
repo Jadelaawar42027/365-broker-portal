@@ -9,6 +9,7 @@
  * - pickWeek(weeks, requested): the requested snapshot week if it exists, else the newest one, else null.
  * - loadPortalBrokers(db): every broker's id, name, level and status from the portal tables.
  * - registerAdminCoachingRoutes(app): mounts GET /v1/admin/coaching/overview, GET /v1/admin/coaching/brokers/:id,
+ *   GET /v1/admin/coaching/brokers/:id/metrics/:metric (the drill-down: every lead behind one metric),
  *   POST /v1/admin/coaching/excuses/decision, PUT /v1/admin/coaching/brokers/:id/pulse, GET /v1/admin/coaching/targets
  *   and PUT /v1/admin/coaching/targets/:metric (the typed value is range-checked, converted, saved with the change log
  *   and audit-logged; the new colour applies from the next engine run and Monday snapshot), and
@@ -19,6 +20,7 @@ import { brokers, users, type DbOrTx } from "@bp/db";
 import {
   COACHING_METRICS,
   coachingBrokerResponseSchema,
+  coachingMetricDetailResponseSchema,
   coachingMetricSchema,
   coachingOverviewResponseSchema,
   coachingScoreSplitBodySchema,
@@ -40,7 +42,7 @@ import { badRequest, HttpError, notFound } from "../../errors";
 import { currentActor } from "../../plugins/auth-guard";
 import { writeAudit } from "../../services/audit";
 import type { CoachStore } from "../../services/coaching/store";
-import { buildBrokerPage, buildOverview, evidenceLeadIds, staleLeadIds, type PortalBroker } from "../../services/coaching/view";
+import { buildBrokerPage, buildMetricDetail, buildOverview, evidenceLeadIds, metricLeadIds, staleLeadIds, type PortalBroker } from "../../services/coaching/view";
 
 const DAY = 864e5;
 const weekQuery = z.object({ week: z.iso.date().optional() });
@@ -113,6 +115,22 @@ export function registerAdminCoachingRoutes(app: FastifyInstance): void {
       ]);
       const leadNames = await coach.leadNames(staleLeadIds(history.find((h) => h.weekStart === week?.weekStart)));
       return buildBrokerPage({ weeks, week, broker, history, excuses, pulse, pulses, ghlLocationId: app.deps.env.GHL_LOCATION_ID, playbook, overrides, leadNames });
+    },
+  );
+
+  r.get(
+    "/v1/admin/coaching/brokers/:id/metrics/:metric",
+    { schema: { params: z.object({ id: z.uuid(), metric: coachingMetricSchema }), querystring: weekQuery, response: { 200: coachingMetricDetailResponseSchema } } },
+    async (request) => {
+      const coach = requireCoach(app);
+      const broker = (await loadPortalBrokers(app.deps.db)).get(request.params.id);
+      if (!broker) throw notFound("No broker with that id.");
+      const week = pickWeek(await coach.weeks(), request.query.week);
+      if (!week) throw notFound("No weekly snapshot yet.");
+      const [snapshot] = await coach.brokerHistory(broker.brokerId, week.weekStart, 1);
+      const current = snapshot && snapshot.weekStart === week.weekStart ? snapshot : null;
+      const leadNames = await coach.leadNames(metricLeadIds(current, request.params.metric));
+      return buildMetricDetail({ broker, week, snapshot: current, metric: request.params.metric, leadNames, ghlLocationId: app.deps.env.GHL_LOCATION_ID });
     },
   );
 

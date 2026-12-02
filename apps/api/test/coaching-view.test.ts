@@ -3,13 +3,13 @@
  * Purpose: Unit tests for the Coaching view builders: full scores highest first, then provisional, then no score A-Z;
  * who needs a 1:1 (full scores only, highest first, every metric below target, the topic one of them); team totals (calls reviewed summed from the
  * snapshots), who needs a 1:1, all twelve metric cells with each metric's own points (v4 snapshots), the 90-day window flag, GHL evidence links, the 8-week metric history with speed to
- * follow's detail, filled points for metrics with no data yet (rules v16), the stale Active leads with names and GHL links (rules v14), and the 1:1 history with Shelly's pulse.
+ * follow's detail, the metric drill-down (every lead as missed, met or excluded), the broker tag, filled points for metrics with no data yet (rules v16), the stale Active leads with names and GHL links (rules v14), and the 1:1 history with Shelly's pulse.
  *
  * Functions:
  * - none
  */
 import { describe, expect, it } from "vitest";
-import { buildBrokerPage, buildOverview, ghlContactUrl, staleLeadIds, toWeek } from "../src/services/coaching/view";
+import { brokerTag, buildBrokerPage, buildMetricDetail, buildOverview, ghlContactUrl, metricLeadIds, staleLeadIds, toWeek } from "../src/services/coaching/view";
 import { snapshot } from "./helpers/coach-fake";
 
 const A = "00000000-0000-4000-8000-00000000000a";
@@ -36,8 +36,8 @@ describe("buildOverview", () => {
   it("lists portal brokers only, highest score first, with all twelve metric cells", () => {
     expect(overview.brokers.map((b) => b.name)).toEqual(["Ana", "Ben"]);
     expect(Object.keys(overview.brokers[0]!.metrics)).toHaveLength(12);
-    expect(overview.brokers[1]!.metrics.call_quality).toEqual({ value: null, points: null, weight: null, target: null, targetPlaceholder: false, status: "unknown", sample: 0, windowDays: null });
-    expect(overview.brokers[1]!.metrics.speed_to_follow).toEqual({ value: 55, points: null, weight: null, target: 60, targetPlaceholder: false, status: "amber", sample: 4, windowDays: 90 });
+    expect(overview.brokers[1]!.metrics.call_quality).toEqual({ value: null, points: null, weight: null, target: null, targetPlaceholder: false, status: "unknown", sample: 0, windowDays: null, filledPoints: null });
+    expect(overview.brokers[1]!.metrics.speed_to_follow).toEqual({ value: 55, points: null, weight: null, target: 60, targetPlaceholder: false, status: "amber", sample: 4, windowDays: 90, filledPoints: null });
   });
 
   it("passes each metric's own points through from v4 snapshots", () => {
@@ -208,3 +208,41 @@ describe("buildBrokerPage", () => {
     expect(toWeek({ weekStart: "2026-12-28", isoWeek: "2026-W53" }).weekNumber).toBe(53);
   });
 });
+
+describe("the metric drill-down", () => {
+  const leads = [
+    { leadId: "a", outcome: "missed" as const, note: "longest gap 21 days (Oct 24 to Nov 14)" },
+    { leadId: "b", outcome: "met" as const, note: "longest gap 4 days (Nov 20 to Nov 24)" },
+    { leadId: "c", outcome: "excluded" as const, reason: "dormant", note: "the client has not replied in 30 days despite 2+ tries" },
+    { leadId: "", outcome: "met" as const, note: "deal won Nov 3, $185K" },
+  ];
+  const snap = snapshot(B, "2026-11-16", {
+    metrics: {
+      follow_consistency: { value: 0.5, numerator: 1, denominator: 2, target: 0.7, status: "red", sample: 2, leads, min_sample: 3 },
+      speed_to_follow: { value: null, points: null, target: 75, status: "unknown", sample: 2, filled_points: 76, filled_from: "team_median", leads: [], min_sample: 3 },
+    },
+  });
+  const detail = (metric: "follow_consistency" | "speed_to_follow" | "closes", s = snap) =>
+    buildMetricDetail({ broker: brokers.get(B)!, week, snapshot: s, metric, leadNames: new Map([["a", "Ann"], ["b", "Bo"]]), ghlLocationId: "loc123" });
+
+  it("lists every lead behind the number as missed, met and excluded, with names and GHL links", () => {
+    const d = detail("follow_consistency");
+    expect(d).toMatchObject({ label: "Follow-up consistency", window: "30 d", value: 0.5, numerator: 1, denominator: 2, target: 0.7, status: "red", filled: null, available: true, minSample: 3 });
+    expect(d.missed).toEqual([{ leadId: "a", name: "Ann", ghlUrl: "https://app.gohighlevel.com/v2/location/loc123/contacts/detail/a", note: "longest gap 21 days (Oct 24 to Nov 14)", reason: null }]);
+    expect(d.met.map((r) => [r.name, r.ghlUrl])).toEqual([["Bo", "https://app.gohighlevel.com/v2/location/loc123/contacts/detail/b"], [null, null]]);
+    expect(d.excluded).toEqual([expect.objectContaining({ leadId: "c", name: null, reason: "dormant" })]);
+    expect(metricLeadIds(snap, "follow_consistency")).toEqual(["a", "b", "c"]);
+  });
+
+  it("says when a metric counts at filled points, and when a week has no per-lead data", () => {
+    expect(detail("speed_to_follow")).toMatchObject({ value: null, filled: { points: 76, from: "team_median" }, sample: 2, minSample: 3 });
+    expect(detail("closes")).toMatchObject({ available: false, missed: [], met: [] });
+  });
+
+  it("tags brokers Senior or Junior by level, and New while onboarding", () => {
+    expect(brokerTag({ level: "senior", status: "active" })).toBe("Senior");
+    expect(brokerTag({ level: "junior", status: "active" })).toBe("Junior");
+    expect(brokerTag({ level: "senior", status: "onboarding" })).toBe("New");
+  });
+});
+
