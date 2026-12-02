@@ -32,7 +32,7 @@ describe("coaching formatting", () => {
     expect(formatCoachingValue("responsiveness", 150)).toBe("2.5 h");
     expect(formatCoachingValue("on_time_touches", 0.817)).toBe("82%");
     expect(formatCoachingValue("call_quality", 61.4)).toBe("61");
-    expect(formatCoachingValue("showing_conversion", null)).toBe("—");
+    expect(formatCoachingValue("showing_booked", null)).toBe("—");
   });
 
   it("labels metrics measured over more than 28 days, and formats working minutes", () => {
@@ -84,11 +84,12 @@ describe("offTargetMetrics", () => {
   it("lists every metric below target, red or amber, largest weighted point gap first", () => {
     const metrics = {
       on_time_touches: { status: "amber" as const, value: 0.541, target: 0.571, points: 54.1, weight: 10 },
-      showing_conversion: { status: "green" as const, value: 0.3, target: 0.275, points: 30, weight: 6 },
+      pipeline_movement: { status: "green" as const, value: 0.7, target: 0.6, points: 100, weight: 3 },
       next_step_coverage: { status: "red" as const, value: 0.556, target: 0.8, points: 55.6, weight: 8 },
-      hot_pipeline: { status: "amber" as const, value: 6, target: 8, points: 75, weight: 10 },
+      showing_booked: { status: "amber" as const, value: 0.25, target: 0.3, points: 75, weight: 10 },
+      showing_performed: { status: "red" as const, value: 0.4, target: 0.9, points: 44, weight: 0 },
     };
-    expect(offTargetMetrics(metrics)).toEqual(["on_time_touches", "next_step_coverage", "hot_pipeline"]);
+    expect(offTargetMetrics(metrics)).toEqual(["on_time_touches", "next_step_coverage", "showing_booked"]);
   });
 });
 
@@ -118,7 +119,7 @@ describe("needsOneOnOneReason", () => {
       }),
     ).toBe("Off target: speed to follow 57.5 (≥ 58.2), call quality 55 (≥ 58)");
     expect(needsOneOnOneReason({ score: 60, provisional: false, trend: -12, metrics: {} })).toBe("Score down 12 points on the 4-week average");
-    expect(needsOneOnOneReason({ score: 60, provisional: false, trend: 2, metrics: { showing_conversion: { status: "green", value: 0.8 } } })).toBeNull();
+    expect(needsOneOnOneReason({ score: 60, provisional: false, trend: 2, metrics: { showing_booked: { status: "green", value: 0.8 } } })).toBeNull();
   });
 
   it("never applies to a provisional broker or one with no score", () => {
@@ -130,12 +131,12 @@ describe("needsOneOnOneReason", () => {
 describe("oneOnOneTopic", () => {
   const focus = [
     { metric: "on_time_touches" as const, action: "Work the due list every morning" },
-    { metric: "showing_conversion" as const, action: "Propose a showing on every first call" },
+    { metric: "showing_booked" as const, action: "Propose a showing on every first call" },
   ];
   it("is the first off-target metric, with its playbook action when it is a focus area", () => {
     const metrics = {
       on_time_touches: { status: "amber" as const, value: 0.541, target: 0.571, points: 54.1, weight: 10 },
-      showing_conversion: { status: "green" as const, value: 0.3, target: 0.275, points: 30, weight: 6 },
+      showing_booked: { status: "green" as const, value: 0.3, target: 0.275, points: 30, weight: 6 },
     };
     expect(oneOnOneTopic(metrics, focus)).toBe("On-time touches: Work the due list every morning");
   });

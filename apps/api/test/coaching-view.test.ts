@@ -2,7 +2,7 @@
  * File: apps/api/test/coaching-view.test.ts
  * Purpose: Unit tests for the Coaching view builders: full scores highest first, then provisional, then no score A-Z;
  * who needs a 1:1 (full scores only, highest first, every metric below target, the topic one of them); team totals (calls reviewed summed from the
- * snapshots), who needs a 1:1, all thirteen metric cells with each metric's own points (v4 snapshots), the 90-day window flag, GHL evidence links, the 8-week metric history with speed to
+ * snapshots), who needs a 1:1, all twelve metric cells with each metric's own points (v4 snapshots), the 90-day window flag, GHL evidence links, the 8-week metric history with speed to
  * follow's detail, the stale Active leads with names and GHL links (rules v14), and the 1:1 history with Shelly's pulse.
  *
  * Functions:
@@ -33,9 +33,9 @@ describe("buildOverview", () => {
     excusesToConfirm: 2,
   });
 
-  it("lists portal brokers only, highest score first, with all thirteen metric cells", () => {
+  it("lists portal brokers only, highest score first, with all twelve metric cells", () => {
     expect(overview.brokers.map((b) => b.name)).toEqual(["Ana", "Ben"]);
-    expect(Object.keys(overview.brokers[0]!.metrics)).toHaveLength(13);
+    expect(Object.keys(overview.brokers[0]!.metrics)).toHaveLength(12);
     expect(overview.brokers[1]!.metrics.call_quality).toEqual({ value: null, points: null, weight: null, target: null, targetPlaceholder: false, status: "unknown", sample: 0, windowDays: null });
     expect(overview.brokers[1]!.metrics.speed_to_follow).toEqual({ value: 55, points: null, weight: null, target: 60, targetPlaceholder: false, status: "amber", sample: 4, windowDays: 90 });
   });
@@ -44,11 +44,11 @@ describe("buildOverview", () => {
     const v4 = buildOverview({
       weeks: [week],
       week,
-      snapshots: [snapshot(A, week.weekStart, { metrics: { showing_conversion: { value: 0.56, points: 56, target: 0.46, status: "green", sample: 9 } } })],
+      snapshots: [snapshot(A, week.weekStart, { metrics: { showing_booked: { value: 0.56, points: 56, target: 0.46, status: "green", sample: 9 } } })],
       brokers,
       excusesToConfirm: 0,
     });
-    expect(v4.brokers[0]!.metrics.showing_conversion).toMatchObject({ value: 0.56, points: 56, status: "green" });
+    expect(v4.brokers[0]!.metrics.showing_booked).toMatchObject({ value: 0.56, points: 56, status: "green" });
   });
 
   it("flags who needs a 1:1 with the reason and topic", () => {
@@ -70,12 +70,12 @@ describe("buildOverview", () => {
       snapshots: [
         snapshot(ids[4]!, week.weekStart, { score: null, provisional: true, coverage: 0, metrics: {}, focusAreas: [], trend: {} }),
         snapshot(ids[3]!, week.weekStart, { score: 43.3, provisional: true, coverage: 0.47, metrics: { next_step_coverage: cellAt("red", 0, 0.8, 0, 8) }, trend: { score: 13 } }),
-        snapshot(ids[2]!, week.weekStart, { score: 43.9, metrics: { closes: cellAt("red", 0, 2, 0, 9), showings_completed: cellAt("red", 2, 6, 33.3, 12) }, focusAreas: [{ metric: "closes", action: "Review every deal" }], trend: {} }),
+        snapshot(ids[2]!, week.weekStart, { score: 43.9, metrics: { closes: cellAt("red", 0, 2, 0, 9), showing_booked: cellAt("red", 0.1, 0.3, 33.3, 17) }, focusAreas: [{ metric: "closes", action: "Review every deal" }], trend: {} }),
         snapshot(ids[1]!, week.weekStart, { score: 52, metrics: { closes: cellAt("red", 1, 2, 50, 9), closed_value: cellAt("red", 50000, 1000000, 5, 9), responsiveness: cellAt("red", 75, 35, 47.8, 7) }, focusAreas: [{ metric: "closed_value", action: "Fill every deal value" }], trend: {} }),
         snapshot(ids[0]!, week.weekStart, {
           score: 71.7,
-          metrics: { on_time_touches: cellAt("amber", 0.541, 0.571, 54.1, 10), showing_conversion: cellAt("green", 0.3, 0.275, 30, 6) },
-          focusAreas: [{ metric: "on_time_touches", action: "Work the due list every morning" }, { metric: "showing_conversion", action: "Propose a showing" }],
+          metrics: { on_time_touches: cellAt("amber", 0.541, 0.571, 54.1, 10), showing_booked: cellAt("green", 0.3, 0.275, 30, 6) },
+          focusAreas: [{ metric: "on_time_touches", action: "Work the due list every morning" }, { metric: "showing_booked", action: "Propose a showing" }],
           trend: {},
         }),
         snapshot(ids[5]!, week.weekStart, { score: null, provisional: true, coverage: 0, metrics: {}, focusAreas: [], trend: {} }),
