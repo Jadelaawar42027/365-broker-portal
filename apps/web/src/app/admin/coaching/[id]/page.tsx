@@ -259,8 +259,8 @@ export default async function BrokerCoachingPage({
                         </div>
                         {focus.evidence.length ? (
                           <ul className="flex flex-col gap-2">
-                            {focus.evidence.map((e) => (
-                              <li key={`${e.leadId}-${e.at}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-page px-4 py-3">
+                            {focus.evidence.map((e, i) => (
+                              <li key={`${e.leadId}-${e.at}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-page px-4 py-3">
                                 <span className="font-semibold">{formatDate(e.at)}</span>
                                 <span className="text-[17px]">{e.note}</span>
                                 {e.ghlUrl ? (
