@@ -254,6 +254,16 @@ export const coachingBrokerResponseSchema = z.object({
       ghlUrl: z.string().nullable(),
     }),
   ),
+  staleActive: z.array(
+    z.object({
+      leadId: z.string(),
+      name: z.string().nullable(),
+      priority: z.string().nullable(),
+      days: z.number(),
+      lastContactAt: z.string().nullable(),
+      ghlUrl: z.string().nullable(),
+    }),
+  ),
   topic: z.string().nullable(),
   topicSource: coachingTopicSourceSchema.nullable(),
   context: z.record(z.string(), z.number().nullable()),
