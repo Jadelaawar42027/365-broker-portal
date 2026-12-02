@@ -2,8 +2,8 @@
  * File: apps/web/src/app/admin/coaching/targets/page.tsx
  * Purpose: Leadership edits the score split (how much results and behaviour weigh in the score) and the fixed coaching
  * targets: one target per metric, grouped into behaviour and results, each saved on its own, and one change log of who
- * changed what and when (newest first). A target sets only a metric's colour (green at target, amber within 20%, red
- * beyond) and so what's slipping and the 1:1 topic; scores never use it. Changes show on the board from the next Monday
+ * changed what and when (newest first). A target sets a metric's colour (green at target, amber within 20%, red
+ * beyond) and so what's slipping and the 1:1 topic; a results target also sets that metric's points (coach rules v15). Changes show on the board from the next Monday
  * snapshot; past weeks keep the targets and split they had.
  *
  * Functions:
@@ -92,7 +92,8 @@ export default async function CoachingTargetsPage() {
         <h1 className="text-[35px] leading-tight font-extrabold tracking-tight">Coaching targets and score split</h1>
         <p className="mt-2 text-[17px] text-muted">
           A target sets a metric&apos;s colour: green at or past it, amber within 20%, red beyond. That decides what&apos;s slipping and the
-          1:1 topic. Scores don&apos;t use targets. A change to a target or the split shows from the next Monday snapshot; past weeks keep what they had.
+          1:1 topic. A results target also sets that metric&apos;s points (full points at the target); behaviour points don&apos;t use targets.
+          A change to a target or the split shows from the next Monday snapshot; past weeks keep what they had.
         </p>
       </div>
 

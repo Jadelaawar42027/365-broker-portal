@@ -2,10 +2,11 @@
  * File: apps/web/src/app/admin/coaching/[id]/page.tsx
  * Purpose: One broker's coaching page for leadership: score, band, trend and data coverage; the two focus areas with
  * the leads behind them (linking to the GHL contact) and the playbook action; every metric, grouped into behaviour and results, with its own 0-100 points
- * (the score is their weighted average; the target only sets the colour), its target, an 8-week line and sample size
+ * (the score is their weighted average; a results target also sets its points), its target, an 8-week line and sample size
  * (marked "90-day data" when measured over 90 days; speed to follow also shows the first-call score and median time
- * to the next touch; reply time shows how many client messages needed no reply; showing conversion shows booked vs
- * completed showings, the median days to the first showing and the leads still pending); AI-excused misses
+ * to the next touch; reply time shows how many client messages needed no reply; showing booked shows booked vs
+ * completed showings, the median days to the first showing, the leads still pending and, as a drill-down only, how many
+ * booked showings were performed); AI-excused misses
  * with Shelly's confirm / count-as-missed; the stale Active leads to retag or contact (no contact either way for 30+
  * days, longest first, each linking to GHL); this week's 1:1 topic (an admin's override with who set it and the note, the
  * results review, or the behaviour gap) with a form to set or remove an override; results context (not scored); Shelly's
@@ -18,10 +19,10 @@
  * - money(value): "$480K" style amounts (Intl compact USD).
  * - followDetail(detail): speed to follow's context line ("First calls 72 (5) · next touch 1.2 h median"), or null.
  * - replyDetail(detail): reply time's context line ("4 messages needed no reply"), or null when none were left out.
- * - hotDetail(detail): hot pipeline's context line ("4 tagged and touched in 14 days · 3 with a showing or later stage"), or null.
  * - valueDetail(detail): closed value's context line ("1 close without a value in GHL"), or null.
  * - targetText(metric, target, placeholder): the target, plus " (placeholder)" when it is still to be set.
- * - showingDetail(detail): showing conversion's context line ("2 completed · 1 booked · first showing 3 days median · 2 leads pending"), or null.
+ * - showingDetail(detail): showing booked's context line ("2 completed · 1 booked · first showing 3 days median · 2 leads pending"), or null.
+ * - performedText(metric): showing performed for the drill-down under showing booked ("Showings performed: 7 of 13 (54%) · 3 with no sign they happened"), or null when Unknown.
  * - closesDetail(detail): "2 won; 1 under $150K counts as half a close" when small deals count as part of a close, or null.
  * - splitText(split): the week's score split in words ("results 70% and behaviour 30%"), from the snapshot's metric weights.
  * - metricDetail(metric, detail): the context line shown under a metric's name, or null.
@@ -36,6 +37,7 @@ import {
   windowLabel,
   scoreBand,
   coachingMetricGroup,
+  inCoachingTable,
   scoreSplitOf,
   type CoachingBrokerResponse,
   type CoachingMetricId,
@@ -96,14 +98,13 @@ function showingDetail(detail: Record<string, number | null> | null): string | n
   return parts.length ? parts.join(" · ") : null;
 }
 
-function hotDetail(detail: Record<string, number | null> | null): string | null {
-  if (!detail) return null;
-  const parts: string[] = [];
-  const tagged = detail.tagged_and_touched;
-  const showing = detail.showing_or_later_stage;
-  if (typeof tagged === "number" && tagged > 0) parts.push(`${tagged} tagged and touched in 14 days`);
-  if (typeof showing === "number" && showing > 0) parts.push(`${showing} with a showing or later stage`);
-  return parts.length ? parts.join(" · ") : null;
+function performedText(metric: CoachingBrokerResponse["metrics"][number] | undefined): string | null {
+  if (!metric || metric.value === null) return null;
+  const held = metric.detail?.held;
+  const noSign = metric.detail?.no_evidence;
+  const share = `${Math.round(metric.value * 100)}%`;
+  const head = typeof held === "number" ? `Showings performed: ${held} of ${metric.sample} (${share})` : `Showings performed: ${share} of ${metric.sample}`;
+  return typeof noSign === "number" && noSign > 0 ? `${head} · ${noSign} with no sign they happened` : head;
 }
 
 function valueDetail(detail: Record<string, number | null> | null): string | null {
@@ -136,8 +137,7 @@ function targetText(metric: CoachingMetricId, target: number | null, placeholder
 function metricDetail(metric: CoachingMetricId, detail: Record<string, number | null> | null): string | null {
   if (metric === "speed_to_follow") return followDetail(detail);
   if (metric === "responsiveness") return replyDetail(detail);
-  if (metric === "showing_conversion") return showingDetail(detail);
-  if (metric === "hot_pipeline") return hotDetail(detail);
+  if (metric === "showing_booked") return showingDetail(detail);
   if (metric === "closed_value") return valueDetail(detail);
   if (metric === "closes") return closesDetail(detail);
   return null;
@@ -292,9 +292,9 @@ export default async function BrokerCoachingPage({
                         </tr>
                       </thead>
                       <tbody>
-                        {data.metrics.map((m, i) => (
+                        {data.metrics.filter((m) => inCoachingTable(m.metric)).map((m, i, rows) => (
                           <Fragment key={m.metric}>
-                          {i === 0 || coachingMetricGroup(data.metrics[i - 1]!.metric) !== coachingMetricGroup(m.metric) ? (
+                          {i === 0 || coachingMetricGroup(rows[i - 1]!.metric) !== coachingMetricGroup(m.metric) ? (
                             <tr className="border-b border-line bg-page">
                               <th scope="colgroup" colSpan={6} className="px-3 py-2 text-[14px] font-bold tracking-wide text-muted uppercase">
                                 {coachingMetricGroup(m.metric) === "behaviour" ? "Behaviour" : "Results"}
@@ -306,6 +306,9 @@ export default async function BrokerCoachingPage({
                               {COACHING_METRIC_LABELS[m.metric]}
                               {metricDetail(m.metric, m.detail) ? (
                                 <span className="block text-[14px] font-normal text-muted">{metricDetail(m.metric, m.detail)}</span>
+                              ) : null}
+                              {m.metric === "showing_booked" && performedText(data.metrics.find((x) => x.metric === "showing_performed")) ? (
+                                <span className="block text-[14px] font-normal text-muted">{performedText(data.metrics.find((x) => x.metric === "showing_performed"))}</span>
                               ) : null}
                             </th>
                             <td className="px-3 py-3 text-right text-[17px] font-bold tabular-nums">{formatPoints(m.points)}</td>
