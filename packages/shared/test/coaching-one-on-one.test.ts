@@ -52,8 +52,7 @@ describe("what's slipping", () => {
       call_quality: cell({ status: "green", value: 61, target: 58, points: 61, weight: 8 }),
       closes: red(0, 2, 0, 9),
       closed_value: red(0, 1000000, 0, 9),
-      hot_pipeline: red(2, 8, 25, 10),
-      showings_completed: red(1, 6, 16.7, 12),
+      showing_booked: red(0.1, 0.3, 33.3, 17),
       pipeline_movement: red(0.2, 0.6, 20, 4),
     };
     expect(slippingMetrics(cells)).toEqual(["speed_to_follow", "next_step_coverage", "responsiveness"]);
@@ -73,7 +72,7 @@ describe("this week's focus", () => {
   });
 
   it("is never a results metric, even if one is passed in", () => {
-    expect(focusMetric(["closes", "closed_value", "hot_pipeline", "showings_completed", "pipeline_movement"])).toBeNull();
+    expect(focusMetric(["closes", "closed_value", "showing_booked", "showing_performed", "pipeline_movement"])).toBeNull();
     expect(focusMetric(["closes", "promises_kept"])).toBe("promises_kept");
   });
 
@@ -167,7 +166,7 @@ describe("results review", () => {
     on_time_touches: cell({ status: "green", value: 0.82, target: 0.8, points: 82, weight: 5 }), next_step_coverage: cell({ status: "unknown" }),
   };
   it("is the topic when every known behaviour metric is within 10% of target and a result is below target", () => {
-    const cells = { ...nearAll, closes: red(0, 1, 0, 9), showings_completed: red(2, 6, 33, 12) };
+    const cells = { ...nearAll, closes: red(0, 1, 0, 9), showing_booked: red(0.1, 0.3, 33, 17) };
     expect(resultsReview(cells)).toBe(true);
     expect(weeklyFocus(cells, playbook)).toMatchObject({ source: "results", topic: "Pipeline review: which deals can move to a showing or offer this month" });
   });
@@ -212,10 +211,10 @@ describe("plain sentences", () => {
   });
 
   it("give results on one line with their time windows", () => {
-    expect(resultsLine({ showings_completed: cell({ value: 3 }), hot_pipeline: cell({ value: 2 }), closes: cell({ value: 1 }), closed_value: cell({ value: 318000 }) })).toBe(
-      "3 showings in the last 90 days · 2 hot leads right now · 1 close worth $318K in the last 12 months",
+    expect(resultsLine({ showing_booked: cell({ value: 0.4, numerator: 2, denominator: 5 }), closes: cell({ value: 1 }), closed_value: cell({ value: 318000 }) })).toBe(
+      "2 of 5 consulted leads booked a showing in 90 days · 1 close worth $318K in the last 12 months",
     );
-    expect(resultsLine({})).toBe("showings: not enough data yet · hot leads: not enough data yet · closes: not enough data yet");
+    expect(resultsLine({})).toBe("showings booked: not enough consulted leads yet · closes: not enough data yet");
   });
 });
 

@@ -1,8 +1,8 @@
 /**
  * File: apps/web/src/app/admin/coaching/page.tsx
  * Purpose: The Coaching team overview for leadership (with a link to edit the targets): team totals, who needs a 1:1 this week (full scores only, highest
- * first, as collapsed bars that open to plain-language details), and every broker's row (score, trend, data coverage, the twelve metric cells grouped into behaviour
- * and results against their targets, placeholder targets marked, with "90-day data" or "12-month data" under a cell
+ * first, as collapsed bars that open to plain-language details), and every broker's row (score, trend, data coverage, the eleven metric cells grouped into behaviour
+ * and results (showing booked, closes, closed value, pipeline movement) against their targets, placeholder targets marked, with "90-day data" or "12-month data" under a cell
  * measured over a longer window, focus areas under the name; the name column stays put
  * while the table scrolls on a phone), full scores highest first, then provisional ("prov."), then no score A-Z ("—"),
  * with the colour legend. Numbers come from the coach
@@ -14,7 +14,7 @@
  */
 import {
   COACHING_METRIC_LABELS,
-  COACHING_METRICS,
+  COACHING_TABLE_METRICS,
   coachingMetricGroup,
   formatCoachingTarget,
   formatWorkMinutes,
@@ -33,8 +33,8 @@ import { Card } from "@/components/ui/misc";
 import { Pill } from "@/components/ui/pill";
 import { serverGet } from "@/lib/server-api";
 
-const BEHAVIOUR_COUNT = COACHING_METRICS.filter((metric) => coachingMetricGroup(metric) === "behaviour").length;
-const FIRST_RESULT = COACHING_METRICS.find((metric) => coachingMetricGroup(metric) === "results");
+const BEHAVIOUR_COUNT = COACHING_TABLE_METRICS.filter((metric) => coachingMetricGroup(metric) === "behaviour").length;
+const FIRST_RESULT = COACHING_TABLE_METRICS.find((metric) => coachingMetricGroup(metric) === "results");
 
 export const metadata: Metadata = { title: "Coaching · 365 Yachts admin" };
 
@@ -103,7 +103,7 @@ export default async function CoachingOverviewPage({ searchParams }: { searchPar
                     <th scope="colgroup" colSpan={BEHAVIOUR_COUNT} className="border-b border-line px-1.5 pt-2 pb-1">
                       Behaviour
                     </th>
-                    <th scope="colgroup" colSpan={COACHING_METRICS.length - BEHAVIOUR_COUNT} className="border-b border-l border-line px-1.5 pt-2 pb-1">
+                    <th scope="colgroup" colSpan={COACHING_TABLE_METRICS.length - BEHAVIOUR_COUNT} className="border-b border-l border-line px-1.5 pt-2 pb-1">
                       Results
                     </th>
                   </tr>
@@ -112,7 +112,7 @@ export default async function CoachingOverviewPage({ searchParams }: { searchPar
                     <th scope="col" className="px-3 py-2.5 font-semibold">Score</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold whitespace-nowrap">vs 4-week avg</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">Data</th>
-                    {COACHING_METRICS.map((metric) => {
+                    {COACHING_TABLE_METRICS.map((metric) => {
                       const target = data.brokers[0]?.metrics[metric]?.target ?? null;
                       const placeholder = target !== null && data.brokers[0]?.metrics[metric]?.targetPlaceholder === true;
                       return (
@@ -146,7 +146,7 @@ export default async function CoachingOverviewPage({ searchParams }: { searchPar
                           <TrendText trend={row.trend} />
                         </td>
                         <td className="px-3 py-3 tabular-nums text-muted">{pct(row.coverage)}</td>
-                        {COACHING_METRICS.map((metric) => {
+                        {COACHING_TABLE_METRICS.map((metric) => {
                           const longer = windowLabel(row.metrics[metric]?.windowDays ?? null);
                           return (
                             <td key={metric} className={`px-1.5 py-3 text-center ${metric === FIRST_RESULT ? "border-l border-line" : ""}`}>

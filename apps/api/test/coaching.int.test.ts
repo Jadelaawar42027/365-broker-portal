@@ -93,7 +93,7 @@ describe("leadership", () => {
       expect((await ctx.call("PUT", `/v1/admin/coaching/targets/${metric}`, { cookie: owner, body: { value } })).statusCode).toBe(400);
     }
     expect((await ctx.call("PUT", "/v1/admin/coaching/targets/made_up", { cookie: owner, body: { value: 5 } })).statusCode).toBe(400);
-    expect((await ctx.call("PUT", "/v1/admin/coaching/targets/hot_pipeline", { cookie: owner, body: { value: 5 } })).statusCode).toBe(404);
+    expect((await ctx.call("PUT", "/v1/admin/coaching/targets/showing_performed", { cookie: owner, body: { value: 5 } })).statusCode).toBe(404);
   });
 
   it("sets a 1:1 topic override, shows it with who set it and the note, logs it, and can remove it", async () => {

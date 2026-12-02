@@ -20,7 +20,7 @@ describe("coaching targets", () => {
   it("types shares as percentages and stores them as 0-1", () => {
     expect(targetToInput("on_time_touches", 0.8)).toBe(80);
     expect(targetFromInput("on_time_touches", 80)).toBe(0.8);
-    expect(targetFromInput("showing_conversion", 27.5)).toBe(0.275);
+    expect(targetFromInput("showing_booked", 27.5)).toBe(0.275);
     expect(targetToInput("call_quality", 65)).toBe(65);
     expect(targetFromInput("closed_value", 500000)).toBe(500000);
   });

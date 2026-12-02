@@ -5,6 +5,7 @@
  * themselves come from the coach service's weekly snapshots; nothing here computes a score.
  *
  * Functions:
+ * - inCoachingTable(metric): false for a metric shown only in a broker's drill-down (showing performed, coach rules v15), true otherwise.
  * - coachingMetricGroup(metric): "behaviour" or "results", the half of the score a metric belongs to.
  * - scoreSplitOf(metrics): the week's behaviour / results split in whole percent from the snapshot's metric weights, or null without weights.
  * - formatCoachingValue(metric, value): "47 min", "82%", "61" (points or a count), "1.5" (closes with a small deal counted as part of a close, coach rules v12) or "$1.2M" (closed value) for a metric value, "—" when unknown.
@@ -32,12 +33,11 @@ export const COACHING_METRICS = [
   "call_quality",
   "responsiveness",
   "promises_kept",
-  "showings_completed",
-  "hot_pipeline",
+  "showing_booked",
   "closes",
   "closed_value",
-  "showing_conversion",
   "pipeline_movement",
+  "showing_performed",
 ] as const;
 export const coachingMetricSchema = z.enum(COACHING_METRICS);
 export type CoachingMetricId = z.infer<typeof coachingMetricSchema>;
@@ -48,12 +48,11 @@ export const COACHING_METRIC_LABELS: Record<CoachingMetricId, string> = {
   on_time_touches: "On-time touches",
   follow_consistency: "Follow-up consistency",
   responsiveness: "Reply time",
-  showing_conversion: "Showing conversion",
+  showing_booked: "Showing booked",
+  showing_performed: "Showing performed",
   call_quality: "Call quality",
   promises_kept: "Promises kept",
   pipeline_movement: "Pipeline movement",
-  showings_completed: "Showings completed",
-  hot_pipeline: "Hot pipeline",
   closes: "Closes",
   closed_value: "Closed value",
 };
@@ -67,6 +66,14 @@ const BEHAVIOUR_METRICS: ReadonlySet<CoachingMetricId> = new Set([
   "responsiveness",
   "promises_kept",
 ]);
+
+const DRILL_DOWN_ONLY: ReadonlySet<CoachingMetricId> = new Set(["showing_performed"]);
+
+export const COACHING_TABLE_METRICS: readonly CoachingMetricId[] = COACHING_METRICS.filter((m) => !DRILL_DOWN_ONLY.has(m));
+
+export function inCoachingTable(metric: CoachingMetricId): boolean {
+  return !DRILL_DOWN_ONLY.has(metric);
+}
 
 export function coachingMetricGroup(metric: CoachingMetricId): "behaviour" | "results" {
   return BEHAVIOUR_METRICS.has(metric) ? "behaviour" : "results";
@@ -86,7 +93,7 @@ export function scoreSplitOf(metrics: Array<{ metric: CoachingMetricId; weight: 
 }
 
 const MINUTE_METRICS: ReadonlySet<CoachingMetricId> = new Set(["responsiveness"]);
-const POINT_METRICS: ReadonlySet<CoachingMetricId> = new Set(["speed_to_follow", "call_quality", "showings_completed", "hot_pipeline", "closes"]);
+const POINT_METRICS: ReadonlySet<CoachingMetricId> = new Set(["speed_to_follow", "call_quality", "closes"]);
 const MONEY_METRICS: ReadonlySet<CoachingMetricId> = new Set(["closed_value"]);
 const COMPACT_USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
 const BASE_WINDOW_DAYS = 28;
@@ -349,8 +356,8 @@ export function offTargetMetrics(metrics: Partial<Record<CoachingMetricId, Metri
     return typeof c.points === "number" && typeof c.weight === "number" ? c.weight * (100 - c.points) : -1;
   };
   const severity = (m: CoachingMetricId) => (metrics[m]!.status === "red" ? 0 : 1);
-  return COACHING_METRICS.filter((m) => metrics[m]?.status === "red" || metrics[m]?.status === "amber").sort(
-    (a, b) => gap(b) - gap(a) || severity(a) - severity(b) || COACHING_METRICS.indexOf(a) - COACHING_METRICS.indexOf(b),
+  return COACHING_TABLE_METRICS.filter((m) => metrics[m]?.status === "red" || metrics[m]?.status === "amber").sort(
+    (a, b) => gap(b) - gap(a) || severity(a) - severity(b) || COACHING_TABLE_METRICS.indexOf(a) - COACHING_TABLE_METRICS.indexOf(b),
   );
 }
 
