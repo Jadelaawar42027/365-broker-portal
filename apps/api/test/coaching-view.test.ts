@@ -3,13 +3,13 @@
  * Purpose: Unit tests for the Coaching view builders: full scores highest first, then provisional, then no score A-Z;
  * who needs a 1:1 (full scores only, highest first, every metric below target, the topic one of them); team totals (calls reviewed summed from the
  * snapshots), who needs a 1:1, all thirteen metric cells with each metric's own points (v4 snapshots), the 90-day window flag, GHL evidence links, the 8-week metric history with speed to
- * follow's detail, and the 1:1 history with Shelly's pulse.
+ * follow's detail, the stale Active leads with names and GHL links (rules v14), and the 1:1 history with Shelly's pulse.
  *
  * Functions:
  * - none
  */
 import { describe, expect, it } from "vitest";
-import { buildBrokerPage, buildOverview, ghlContactUrl, toWeek } from "../src/services/coaching/view";
+import { buildBrokerPage, buildOverview, ghlContactUrl, staleLeadIds, toWeek } from "../src/services/coaching/view";
 import { snapshot } from "./helpers/coach-fake";
 
 const A = "00000000-0000-4000-8000-00000000000a";
@@ -145,6 +145,25 @@ describe("buildBrokerPage", () => {
   it("links evidence leads to GoHighLevel", () => {
     expect(page.focusAreas[0]!.evidence[0]!.ghlUrl).toBe("https://app.gohighlevel.com/v2/location/loc123/contacts/detail/lead1");
     expect(ghlContactUrl(undefined, "x")).toBeNull();
+  });
+
+  it("lists the stale Active leads from the snapshot with their names and GHL links (rules v14)", () => {
+    const stale = [
+      { leadId: "s1", priority: "Active", lastContactAt: "2026-09-03T15:00:00.000Z", days: 87 },
+      { leadId: "s2", priority: "Buy Now", lastContactAt: null, days: 180 },
+    ];
+    const current = snapshot(B, "2026-11-16", { metrics: { follow_consistency: { value: 0.2, target: 0.7, status: "red", sample: 5, stale } } });
+    expect(staleLeadIds(current)).toEqual(["s1", "s2"]);
+    expect(staleLeadIds(snapshot(B, "2026-11-16"))).toEqual([]);
+    const withStale = buildBrokerPage({
+      weeks: [week], week, broker: brokers.get(B)!, history: [current], excuses: [], pulse: null, pulses: [], ghlLocationId: "loc123",
+      leadNames: new Map([["s1", "Keith Rogers"]]),
+    });
+    expect(withStale.staleActive).toEqual([
+      { leadId: "s1", name: "Keith Rogers", priority: "Active", days: 87, lastContactAt: "2026-09-03T15:00:00.000Z", ghlUrl: "https://app.gohighlevel.com/v2/location/loc123/contacts/detail/s1" },
+      { leadId: "s2", name: null, priority: "Buy Now", days: 180, lastContactAt: null, ghlUrl: "https://app.gohighlevel.com/v2/location/loc123/contacts/detail/s2" },
+    ]);
+    expect(page.staleActive).toEqual([]);
   });
 
   it("gives each metric its history oldest first", () => {
