@@ -63,6 +63,8 @@ export type SnapshotRow = {
       stale?: Array<{ leadId: string; priority: string | null; lastContactAt: string | null; days: number }>;
       filled_points?: number;
       filled_from?: "team_median" | "fixed";
+      leads?: Array<{ leadId: string; outcome: "met" | "missed" | "excluded"; note: string; reason?: string }>;
+      min_sample?: number | null;
     }
   >;
   focusAreas: Array<{ metric: string; action?: string | null; evidence?: Array<{ leadId: string; at: string; note: string }> }>;

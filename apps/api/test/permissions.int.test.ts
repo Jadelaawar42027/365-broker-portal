@@ -24,7 +24,8 @@ function normalisePath(path: string): string {
     .replace(/\/w9(\/|$)/, "/{key}$1")
     .replace("/contracts/broker_agreement/", "/contracts/{key}/")
     .replace(/\/(accounts|integrations)\/google\//, "/$1/{system}/")
-    .replace(/\/coaching\/targets\/[a-z_]+$/, "/coaching/targets/{metric}");
+    .replace(/\/coaching\/targets\/[a-z_]+$/, "/coaching/targets/{metric}")
+    .replace(/\/metrics\/[a-z_]+$/, "/metrics/{metric}");
 }
 
 function adminRoutes(brokerId: string, brokerStepId: string, chapterId = brokerStepId): [string, string, unknown?][] {
@@ -112,6 +113,7 @@ function adminRoutes(brokerId: string, brokerStepId: string, chapterId = brokerS
     ["POST", "/v1/admin/integrations/google/test", {}],
     ["GET", "/v1/admin/coaching/overview"],
     ["GET", `/v1/admin/coaching/brokers/${brokerId}`],
+    ["GET", `/v1/admin/coaching/brokers/${brokerId}/metrics/follow_consistency`],
     ["POST", "/v1/admin/coaching/excuses/decision", { momentKey: "L:idle:2026-11-20T15:00:00.000Z", decision: "confirm" }],
     ["PUT", `/v1/admin/coaching/brokers/${brokerId}/pulse`, { weekStart: "2026-11-16", engagement: 5, attitude: 5, supportNeeded: "" }],
     ["GET", "/v1/admin/coaching/targets"],
