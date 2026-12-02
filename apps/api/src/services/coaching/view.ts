@@ -15,6 +15,7 @@
  * - oneOnOneCells(snapshot): every metric's status, value, target, points, weight, numerator, denominator, detail and evidence, for the 1:1 details.
  * - coachingEntries(playbook): the playbook's coaching entries (topic, question, things to agree, the one action) by metric; plain strings are skipped.
  * - evidenceLeadIds(snapshots): every lead id behind the behaviour metrics' evidence, to look up their names.
+ * - filledOf(snapshot, metric): the points a metric with no data yet counts at in the score and where they come from (coach rules v16: the team median, or a fixed number), or nulls.
  * - staleLeadIds(snapshot): the lead ids on a snapshot's stale Active list (rules v14+), to look up their names.
  * - toOverride(row): a stored topic override as the 1:1 logic takes it (set by the admin's first name), or null.
  * - topicSource(focus): where a week's topic came from (behaviour gap, results review or an admin's override), for the broker page.
@@ -106,6 +107,12 @@ function coachingEntries(playbook: Record<string, unknown>): Partial<Record<Coac
 
 export function evidenceLeadIds(snapshots: SnapshotRow[]): string[] {
   return [...new Set(snapshots.flatMap((s) => BEHAVIOUR_METRICS.flatMap((m) => (s.metrics[m]?.evidence ?? []).map((e) => e.leadId))))];
+}
+
+function filledOf(snapshot: SnapshotRow, metric: CoachingMetricId): { filledPoints: number | null; filledFrom: "team_median" | "fixed" | null } {
+  const m = snapshot.metrics[metric];
+  const from = m?.filled_from === "team_median" || m?.filled_from === "fixed" ? m.filled_from : null;
+  return typeof m?.filled_points === "number" && from ? { filledPoints: m.filled_points, filledFrom: from } : { filledPoints: null, filledFrom: null };
 }
 
 export function staleLeadIds(snapshot: SnapshotRow | null | undefined): string[] {
@@ -268,7 +275,7 @@ export function buildBrokerPage(input: {
         })
       : [],
     metrics: current
-      ? COACHING_METRICS.map((m) => ({ metric: m, ...cell(current, m), detail: current.metrics[m]?.detail ?? null, history: oldestFirst.map((h) => cell(h, m).value) }))
+      ? COACHING_METRICS.map((m) => ({ metric: m, ...cell(current, m), detail: current.metrics[m]?.detail ?? null, history: oldestFirst.map((h) => cell(h, m).value), ...filledOf(current, m) }))
       : [],
     excuses: input.excuses.map((e) => ({
       momentKey: e.momentKey,

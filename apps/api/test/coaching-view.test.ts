@@ -3,7 +3,7 @@
  * Purpose: Unit tests for the Coaching view builders: full scores highest first, then provisional, then no score A-Z;
  * who needs a 1:1 (full scores only, highest first, every metric below target, the topic one of them); team totals (calls reviewed summed from the
  * snapshots), who needs a 1:1, all twelve metric cells with each metric's own points (v4 snapshots), the 90-day window flag, GHL evidence links, the 8-week metric history with speed to
- * follow's detail, the stale Active leads with names and GHL links (rules v14), and the 1:1 history with Shelly's pulse.
+ * follow's detail, filled points for metrics with no data yet (rules v16), the stale Active leads with names and GHL links (rules v14), and the 1:1 history with Shelly's pulse.
  *
  * Functions:
  * - none
@@ -164,6 +164,20 @@ describe("buildBrokerPage", () => {
       { leadId: "s2", name: null, priority: "Buy Now", days: 180, lastContactAt: null, ghlUrl: "https://app.gohighlevel.com/v2/location/loc123/contacts/detail/s2" },
     ]);
     expect(page.staleActive).toEqual([]);
+  });
+
+  it("passes through the points a metric with no data yet counts at, and where they come from (rules v16)", () => {
+    const current = snapshot(B, "2026-11-16", {
+      metrics: {
+        on_time_touches: { value: null, points: null, target: 0.8, status: "unknown", sample: 0, filled_points: 55, filled_from: "team_median" },
+        showing_booked: { value: null, points: null, target: 0.3, status: "unknown", sample: 1, filled_points: 50, filled_from: "fixed" },
+      },
+    });
+    const filled = buildBrokerPage({ weeks: [week], week, broker: brokers.get(B)!, history: [current], excuses: [], pulse: null, pulses: [], ghlLocationId: undefined });
+    const m = (id: string) => filled.metrics.find((x) => x.metric === id)!;
+    expect(m("on_time_touches")).toMatchObject({ points: null, filledPoints: 55, filledFrom: "team_median" });
+    expect(m("showing_booked")).toMatchObject({ points: null, filledPoints: 50, filledFrom: "fixed" });
+    expect(m("closes")).toMatchObject({ filledPoints: null, filledFrom: null });
   });
 
   it("gives each metric its history oldest first", () => {

@@ -244,6 +244,8 @@ export const coachingBrokerResponseSchema = z.object({
       windowDays: z.number().nullable(),
       detail: z.record(z.string(), z.number().nullable()).nullable(),
       history: z.array(z.number().nullable()),
+      filledPoints: z.number().nullable(),
+      filledFrom: z.enum(["team_median", "fixed"]).nullable(),
     }),
   ),
   excuses: z.array(
