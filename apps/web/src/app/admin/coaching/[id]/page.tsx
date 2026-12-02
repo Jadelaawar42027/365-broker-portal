@@ -25,7 +25,7 @@
  * - closesDetail(detail): "2 won; 1 under $150K counts as half a close" when small deals count as part of a close, or null.
  * - splitText(split): the week's score split in words ("results 70% and behaviour 30%"), from the snapshot's metric weights.
  * - metricDetail(metric, detail): the context line shown under a metric's name, or null.
- * - staleText(lead): how long a stale lead has gone without contact ("87 days without contact · last contact Sep 3").
+ * - staleText(lead): how long a stale lead has gone without contact ("87 days without contact · last contact Sep 3", or "No contact on record in 180 days").
  */
 import {
   COACHING_METRIC_LABELS,
@@ -380,7 +380,7 @@ export default async function BrokerCoachingPage({
                     <ul className="flex flex-col divide-y divide-line">
                       {data.staleActive.map((lead) => (
                         <li key={lead.leadId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
-                          <span className="font-semibold">{lead.name ?? "Unnamed lead"}</span>
+                          <span className="min-w-0 font-semibold break-words">{lead.name ?? "Unnamed lead"}</span>
                           {lead.priority ? <Pill tone="neutral">{lead.priority}</Pill> : null}
                           <span className="text-[15px] text-muted tabular-nums">{staleText(lead)}</span>
                           {lead.ghlUrl ? (
@@ -484,6 +484,6 @@ export default async function BrokerCoachingPage({
 }
 
 function staleText(lead: CoachingBrokerResponse["staleActive"][number]): string {
-  const days = `${lead.days} ${lead.days === 1 ? "day" : "days"} without contact`;
-  return lead.lastContactAt ? `${days} · last contact ${formatDate(lead.lastContactAt)}` : `${days} · no contact on record`;
+  const days = `${lead.days} ${lead.days === 1 ? "day" : "days"}`;
+  return lead.lastContactAt ? `${days} without contact · last contact ${formatDate(lead.lastContactAt)}` : `No contact on record in ${days}`;
 }
