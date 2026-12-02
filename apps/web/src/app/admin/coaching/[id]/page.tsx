@@ -308,7 +308,7 @@ export default async function BrokerCoachingPage({
                                 <span className="block text-[14px] font-normal text-muted">{metricDetail(m.metric, m.detail)}</span>
                               ) : null}
                               {m.metric === "showing_booked" && performedText(data.metrics.find((x) => x.metric === "showing_performed")) ? (
-                                <span className="block text-[14px] font-normal text-muted">{performedText(data.metrics.find((x) => x.metric === "showing_performed"))}</span>
+                                <span className="mt-1 block text-[14px] font-normal text-muted">{performedText(data.metrics.find((x) => x.metric === "showing_performed"))}</span>
                               ) : null}
                             </th>
                             <td className="px-3 py-3 text-right text-[17px] font-bold tabular-nums">{formatPoints(m.points)}</td>
