@@ -41,6 +41,8 @@ describe("coaching formatting", () => {
     expect(windowLabel(null)).toBeNull();
     expect(formatWorkMinutes(40)).toBe("40 min");
     expect(formatWorkMinutes(150)).toBe("2.5 h");
+    expect(formatWorkMinutes(111)).toBe("111 min");
+    expect(formatWorkMinutes(120)).toBe("2 h");
     expect(formatWorkMinutes(null)).toBe("—");
   });
 
