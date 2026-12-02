@@ -131,10 +131,12 @@ export const coachingOneOnOneDetailsSchema = z.object({
       topic: z.string(),
       question: z.string(),
       agree: z.array(z.string()),
+      action: z.string().nullable(),
       source: z.enum(["behaviour", "results", "override"]),
       setBy: z.string().nullable(),
       note: z.string().nullable(),
       automaticTopic: z.string().nullable(),
+      why: z.string().nullable(),
     })
     .nullable(),
   focusMessage: z.string().nullable(),

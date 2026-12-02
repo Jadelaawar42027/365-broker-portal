@@ -1,15 +1,18 @@
 /**
  * File: apps/web/src/components/admin/coaching/one-on-one-list.tsx
  * Purpose: "Needs a 1:1 this week" as collapsed bars, one per broker (name, score with its status and the trend). A bar
- * opens that broker's details below it: this week's focus first, in a highlighted box (topic, the question to ask, what to
- * agree on; an admin's topic shows first with who set it and the automatic topic under it, plus a form to set or remove
- * one), then last week's focus, what's slipping with example leads, and results. Several can be open at once;
- * "Expand all" opens every bar. Each bar is a button with aria-expanded; the trend is against the 4-week average.
+ * opens a simple view: this week's focus topic in large text, one plain sentence on why with the real numbers, and the
+ * one thing to agree on (an admin's override shows its topic and note instead). "Show full details" (collapsed by default,
+ * aria-expanded) reveals everything else: the question to ask, all the things to agree on, who set an override and the
+ * automatic topic, the form to set or remove one, last week's focus, what's slipping with example leads, and results.
+ * Several bars can be open at once; "Expand all" opens every bar. The trend is against the 4-week average.
  *
  * Functions:
- * - OneOnOneList({ items, week }): the bars, the Expand all / Collapse all toggle and the open details.
+ * - OneOnOneList({ items, week }): the bars, the Expand all / Collapse all toggle and the open panels.
  * - OneOnOneBar({ item, open, onToggle }): one broker's bar.
- * - OneOnOneDetails({ item, week }): the expanded details for one broker, this week's focus first.
+ * - OneOnOneDetails({ item, week }): the simple view for one broker, with the "Show full details" toggle.
+ * - FocusSummary({ focus, focusMessage }): the simple view's focus: topic, why and the one action (or the override's topic and note).
+ * - FullDetails({ item, week }): everything behind "Show full details", this week's focus in full first.
  * - SlippingList({ slipping, brokerId }): the first three slipping lines, with "+N more" to show the rest.
  * - SlippingLine({ line }): one slipping sentence and its example leads.
  */
@@ -24,6 +27,7 @@ import { TopicForm } from "./topic-form";
 
 type Item = CoachingOverviewResponse["needsOneOnOne"][number];
 type Line = Item["details"]["slipping"][number];
+type Focus = Item["details"]["focus"];
 
 export function OneOnOneList({ items, week }: { items: Item[]; week: string | null }) {
   const [open, setOpen] = useState<Set<string>>(() => new Set());
@@ -91,30 +95,86 @@ function OneOnOneBar({ item, open, onToggle }: { item: Item; open: boolean; onTo
 }
 
 function OneOnOneDetails({ item, week }: { item: Item; week: string | null }) {
-  const d = item.details;
+  const [full, setFull] = useState(false);
+  const fullId = `one-on-one-full-${item.brokerId}`;
   return (
     <div
       id={`one-on-one-panel-${item.brokerId}`}
       role="region"
       aria-labelledby={`one-on-one-${item.brokerId}`}
-      className="flex flex-col gap-5 border-t border-line px-5 py-5"
+      className="flex flex-col gap-4 border-t border-line px-5 py-5"
     >
-      <section className="rounded-xl border border-brand/30 border-l-4 border-l-brand bg-brand-soft px-4 py-4">
-        <h4 className="text-[15px] font-bold tracking-wide text-brand uppercase">This week&apos;s focus</h4>
+      <FocusSummary focus={item.details.focus} focusMessage={item.details.focusMessage} />
+      <button
+        type="button"
+        aria-expanded={full}
+        aria-controls={fullId}
+        onClick={() => setFull((v) => !v)}
+        className="inline-flex min-h-11 items-center gap-2 self-start rounded-lg px-1 text-base font-semibold text-brand underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
+      >
+        {full ? "Hide details" : "Show full details"}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          className={`size-5 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${full ? "rotate-180" : ""}`}
+        >
+          <path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <div id={fullId} hidden={!full}>
+        <FullDetails item={item} week={week} />
+      </div>
+    </div>
+  );
+}
+
+function FocusSummary({ focus, focusMessage }: { focus: Focus; focusMessage: string | null }) {
+  const override = focus?.source === "override";
+  const action = focus && !override ? focus.action : null;
+  return (
+    <section className="rounded-xl border border-brand/30 border-l-4 border-l-brand bg-brand-soft px-4 py-4">
+      <h4 className="text-[15px] font-bold tracking-wide text-brand uppercase">Focus this week</h4>
+      {focus ? (
+        <>
+          <p className="mt-1 text-2xl leading-snug font-bold text-pretty break-words text-ink">{focus.topic}</p>
+          {override ? (
+            <>
+              {focus.note ? <p className="mt-2 text-[17px] break-words">{focus.note}</p> : null}
+              <p className="mt-3">
+                <Pill tone="neutral">Set by {focus.setBy}</Pill>
+              </p>
+            </>
+          ) : (
+            <>
+              {focus.why ? <p className="mt-2 text-[17px]">{focus.why}</p> : null}
+              {action ? (
+                <p className="mt-3 text-[17px]">
+                  <span className="font-semibold">Agree on:</span> {action}
+                </p>
+              ) : null}
+            </>
+          )}
+        </>
+      ) : (
+        <p className="mt-1 text-[17px]">{focusMessage}</p>
+      )}
+    </section>
+  );
+}
+
+function FullDetails({ item, week }: { item: Item; week: string | null }) {
+  const d = item.details;
+  return (
+    <div className="flex flex-col gap-5 border-t border-line pt-5">
+      <section>
+        <h4 className="text-[15px] font-bold tracking-wide text-muted uppercase">This week&apos;s focus in full</h4>
         {d.focus ? (
           <>
-            <p className="mt-1 text-lg font-bold">{d.focus.topic}</p>
-            {d.focus.source === "override" ? (
-              <div className="mt-2 flex flex-col gap-1">
-                <p>
-                  <Pill tone="neutral">Set by {d.focus.setBy}</Pill>
-                </p>
-                {d.focus.note ? <p className="text-[17px]">{d.focus.note}</p> : null}
-                {d.focus.automaticTopic ? <p className="text-[15px] text-muted">Automatic topic: {d.focus.automaticTopic}</p> : null}
-              </div>
+            {d.focus.source === "override" && d.focus.automaticTopic ? (
+              <p className="mt-1 text-[17px] text-muted">Automatic topic: {d.focus.automaticTopic}</p>
             ) : null}
             {d.focus.question ? (
-              <p className="mt-2 text-[17px]">
+              <p className="mt-1 text-[17px]">
                 <span className="font-semibold">Ask:</span> {d.focus.question}
               </p>
             ) : null}
@@ -130,7 +190,7 @@ function OneOnOneDetails({ item, week }: { item: Item; week: string | null }) {
             ) : null}
           </>
         ) : (
-          <p className="mt-1 text-[17px]">{d.focusMessage}</p>
+          <p className="mt-1 text-[17px] text-muted">{d.focusMessage}</p>
         )}
         {week ? (
           <TopicForm
@@ -174,7 +234,7 @@ function OneOnOneDetails({ item, week }: { item: Item; week: string | null }) {
 
       <Link
         href={`/admin/coaching/${item.brokerId}${week ? `?week=${encodeURIComponent(week)}` : ""}`}
-        className="inline-flex min-h-11 items-center self-start text-base font-semibold text-brand underline-offset-2 hover:underline"
+        className="inline-flex min-h-11 items-center self-start rounded-lg text-base font-semibold text-brand underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
       >
         Open {item.name}&apos;s coaching page
       </Link>

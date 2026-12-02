@@ -10,7 +10,8 @@
  * - focusMetric(slipping): the behaviour metric a focus comes from: the first slipping one that is not next step, or null.
  * - resultsReview(cells): true when every known behaviour metric is within 10% of its target and a results metric is below
  *   target: the week's topic is then a pipeline review instead of a minor behaviour gap.
- * - weeklyFocus(cells, playbook, override): the week's 1:1 topic with its question and things to agree: an admin's override
+ * - weeklyFocus(cells, playbook, override): the week's 1:1 topic with its question, things to agree and the one action to agree
+ *   on (the playbook's action, else its first thing to agree; none for an override): an admin's override
  *   when set (keeping the automatic topic for reference), else the results review, else the first slipping behaviour metric.
  * - splitShown(items, limit): the first `limit` items to show and the rest behind "+N more".
  * - workTime(minutes): working minutes in words ("about 15 working hours", "40 minutes").
@@ -18,17 +19,21 @@
  * - shortDate(iso): "Nov 18" in Eastern time.
  * - percent(value, target): a share and its target as "54%" and "57%", with one decimal when rounding would make them equal.
  * - outOf100(value, target): a 0-100 rating and its target, with one decimal when rounding would make them equal.
+ * - focusReason(focus, cell, results): the "why" line for this week's focus: one plain sentence with the real numbers
+ *   ("5 of 8 active leads went over a week without contact in the last 30 days."), or null for an admin's override.
  * - slippingSentence(metric, cell): one plain sentence with the actual number and the target (for follow-up after calls: the two
  *   parts the rating is made of: the share of calls followed up within 2 working hours and the share with a next contact booked).
  * - exampleText(metric, facts): what happened on one lead, in plain words, or null without facts.
  * - count(n, one, many): "1 close" or "3 closes".
+ * - missedOf(cell): how many of the counted items fell short (denominator minus numerator) and of how many, or null.
+ * - shareText(share): a 0-1 share as "46%".
  * - closesText(closes, detail): "2 closes", or "2 closes (1 under $150K, counted as half)" when small deals count as part of a close.
  * - resultsLine(cells): showings, hot leads, closes and closed value, each with its time window.
  * - movement(metric, before, after): whether a metric improved, stayed about the same or got worse between two weeks.
  * - phrase(metric, value): a metric's value in words for "went from ... to ..." ("about 6 working hours", "54%", "59 out of 100").
  * - lastWeekText(metric, topic, before, after): "Last week: Same-day replies. Reply time went from ... to ..., improving".
  * - buildOneOnOneDetails(input): the details for one broker from this week's and the two previous weeks' cells and topic overrides
- *   (one example per lead, up to three; up to five leads with their gaps for follow-up consistency).
+ *   (one example per lead, up to three; up to five leads with their gaps for follow-up consistency), with the focus's "why" line.
  */
 import { formatCoachingValue, type CoachingMetricId, type CoachingStatus } from "./api-coaching";
 
@@ -55,6 +60,8 @@ export type OneOnOneCell = {
   points: number | null;
   weight: number | null;
   detail?: Record<string, number | null> | null;
+  numerator?: number | null;
+  denominator?: number | null;
   evidence?: Array<{ leadId: string; at: string; note: string; facts?: Record<string, string | number | boolean | null> }>;
 };
 
@@ -66,6 +73,7 @@ export type WeeklyFocus = {
   topic: string;
   question: string;
   agree: string[];
+  action: string | null;
   source: "behaviour" | "results" | "override";
   metric: CoachingMetricId | null;
   setBy: string | null;
@@ -77,7 +85,7 @@ export type OneOnOneDetails = {
   lastWeek: { text: string; direction: "improving" | "about the same" | "getting worse" | null; stuck: boolean } | null;
   slipping: Array<{ metric: CoachingMetricId; sentence: string; examples: Array<{ name: string; text: string; ghlUrl: string | null }> }>;
   results: string;
-  focus: Omit<WeeklyFocus, "metric"> | null;
+  focus: (Omit<WeeklyFocus, "metric"> & { why: string | null }) | null;
   focusMessage: string | null;
 };
 
@@ -131,7 +139,17 @@ export function weeklyFocus(
 ): WeeklyFocus | null {
   let automatic: WeeklyFocus | null = null;
   if (resultsReview(cells)) {
-    automatic = { ...RESULTS_REVIEW, agree: [...RESULTS_REVIEW.agree], source: "results", metric: null, setBy: null, note: null, automaticTopic: null };
+    automatic = {
+      topic: RESULTS_REVIEW.topic,
+      question: RESULTS_REVIEW.question,
+      agree: [...RESULTS_REVIEW.agree],
+      action: RESULTS_REVIEW.agree[0] ?? null,
+      source: "results",
+      metric: null,
+      setBy: null,
+      note: null,
+      automaticTopic: null,
+    };
   } else {
     const metric = focusMetric(slippingMetrics(cells));
     if (metric) {
@@ -140,6 +158,7 @@ export function weeklyFocus(
         topic: entry?.topic ?? WHAT[metric] ?? metric,
         question: entry?.question ?? "",
         agree: (entry?.agree ?? []).slice(0, 3),
+        action: entry?.action ?? entry?.agree[0] ?? null,
         source: "behaviour",
         metric,
         setBy: null,
@@ -149,7 +168,7 @@ export function weeklyFocus(
     }
   }
   if (override?.topic) {
-    return { topic: override.topic, question: "", agree: [], source: "override", metric: null, setBy: override.setBy, note: override.note || null, automaticTopic: automatic?.topic ?? null };
+    return { topic: override.topic, question: "", agree: [], action: null, source: "override", metric: null, setBy: override.setBy, note: override.note || null, automaticTopic: automatic?.topic ?? null };
   }
   return automatic;
 }
@@ -234,6 +253,51 @@ export function slippingSentence(metric: CoachingMetricId, cell: OneOnOneCell): 
     }
     default:
       return formatCoachingValue(metric, cell.value);
+  }
+}
+
+function missedOf(cell: OneOnOneCell): { missed: number; total: number } | null {
+  const { numerator, denominator } = cell;
+  if (typeof numerator !== "number" || typeof denominator !== "number" || denominator <= 0) return null;
+  return { missed: Math.max(0, Math.round(denominator - numerator)), total: Math.round(denominator) };
+}
+
+function shareText(share: number): string {
+  return `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%`;
+}
+
+export function focusReason(focus: Pick<WeeklyFocus, "source" | "metric">, cell: OneOnOneCell | undefined, results: string): string | null {
+  if (focus.source === "override") return null;
+  if (focus.source === "results") return `Day-to-day work is close to target, but results are behind: ${results}.`;
+  if (!focus.metric || !cell) return null;
+  const value = cell.value ?? 0;
+  const counted = missedOf(cell);
+  const verb = (n: number) => (n === 1 ? "was" : "were");
+  switch (focus.metric) {
+    case "follow_consistency":
+      return counted
+        ? `${counted.missed} of ${counted.total} active ${counted.total === 1 ? "lead" : "leads"} went over a week without contact in the last 30 days.`
+        : `${shareText(1 - value)} of active leads went over a week without contact in the last 30 days.`;
+    case "on_time_touches":
+      return counted
+        ? `${counted.missed} of ${counted.total} follow-ups that were due ${verb(counted.missed)} late or missed.`
+        : `${shareText(1 - value)} of follow-ups that were due were late or missed.`;
+    case "promises_kept":
+      return counted
+        ? `${counted.missed} of ${counted.total} ${counted.total === 1 ? "promise" : "promises"} to clients ${verb(counted.missed)} not kept on time.`
+        : `${shareText(1 - value)} of promises to clients were not kept on time.`;
+    case "speed_to_follow": {
+      const fast = cell.detail?.fast_share;
+      return typeof fast === "number"
+        ? `After ${shareText(1 - fast)} of calls, the client did not hear back within 2 working hours.`
+        : `Follow-up after calls rates ${Math.round(value)} out of 100${cell.target === null ? "" : `; the target is ${Math.round(cell.target)}`}.`;
+    }
+    case "responsiveness":
+      return `Clients typically wait ${workTime(value)} for a reply${cell.target === null ? "" : `; the target is ${targetTime(cell.target)}`}.`;
+    case "call_quality":
+      return `Calls rate ${Math.round(value)} out of 100 on the call checklist${cell.target === null ? "" : `; the target is ${Math.round(cell.target)}`}.`;
+    default:
+      return `${slippingSentence(focus.metric, cell)}.`;
   }
 }
 
@@ -396,7 +460,20 @@ export function buildOneOnOneDetails(input: {
       .slice(0, metric === "follow_consistency" ? CONSISTENCY_EXAMPLES : EXAMPLES),
   }));
 
-  const focus = focusNow ? { topic: focusNow.topic, question: focusNow.question, agree: focusNow.agree, source: focusNow.source, setBy: focusNow.setBy, note: focusNow.note, automaticTopic: focusNow.automaticTopic } : null;
+  const results = resultsLine(input.current);
+  const focus = focusNow
+    ? {
+        topic: focusNow.topic,
+        question: focusNow.question,
+        agree: focusNow.agree,
+        action: focusNow.action,
+        source: focusNow.source,
+        setBy: focusNow.setBy,
+        note: focusNow.note,
+        automaticTopic: focusNow.automaticTopic,
+        why: focusReason(focusNow, focusNow.metric ? input.current[focusNow.metric] : undefined, results),
+      }
+    : null;
   const focusMessage = focusNow ? null : slippingNow.length ? ONLY_NEXT_STEP_GAP : NO_BEHAVIOUR_GAPS;
-  return { lastWeek, slipping, results: resultsLine(input.current), focus, focusMessage };
+  return { lastWeek, slipping, results, focus, focusMessage };
 }
