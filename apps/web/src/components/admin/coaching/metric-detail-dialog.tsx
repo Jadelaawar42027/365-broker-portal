@@ -162,7 +162,7 @@ export function MetricDetailDialog({ brokerId, metric, week, onClose }: { broker
             <span className="sr-only">Close</span>
           </button>
         </header>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
           {failed ? <p className="text-[16px] text-danger">The leads could not be loaded. Close this and try again.</p> : null}
           {!detail && !failed ? <p className="text-[16px] text-muted">Loading the leads…</p> : null}
           {detail && need ? <p className="rounded-xl bg-neutral-soft px-4 py-3 text-[16px]">{need}</p> : null}
