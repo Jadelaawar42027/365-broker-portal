@@ -1,8 +1,9 @@
 /**
  * File: packages/shared/src/coaching-targets.ts
  * Purpose: The fixed coaching targets admins edit (one per metric) and their change log: the API contract, the unit each
- * target is typed in and the allowed range. A target sets only a metric's colour (green at target, amber within 20%,
- * red beyond), and so what's slipping and the 1:1 topic; scores are absolute points and never use it. Shares are stored
+ * target is typed in and the allowed range. A target sets a metric's colour (green at target, amber within 20%,
+ * red beyond), and so what's slipping and the 1:1 topic. Since coach rules v15 a results metric's target also sets its
+ * points (value / target, capped at 100); behaviour points stay absolute and never use it. Shares are stored
  * as 0-1 and typed as percentages; reply time in working minutes; closed value in dollars. The API takes the typed value
  * and converts it, so the range check and the conversion happen in one place.
  *
@@ -28,13 +29,12 @@ const UNITS: Record<CoachingMetricId, TargetUnit> = {
   follow_consistency: "percent",
   promises_kept: "percent",
   next_step_coverage: "percent",
-  showing_conversion: "percent",
+  showing_booked: "percent",
+  showing_performed: "percent",
   pipeline_movement: "percent",
   call_quality: "points",
   speed_to_follow: "points",
   closes: "count",
-  showings_completed: "count",
-  hot_pipeline: "count",
   closed_value: "dollars",
 };
 
@@ -49,9 +49,10 @@ const RANGES: Record<TargetUnit, { min: number; max: number; whole: boolean; tex
 export const TARGET_WINDOWS: Partial<Record<CoachingMetricId, string>> = {
   closes: "per 12 months",
   closed_value: "per 12 months",
-  showings_completed: "per 90 days",
-  showing_conversion: "over 90 days",
-  follow_consistency: "of leads with no 7-day gap",
+  showing_booked: "of consulted leads, 90 days",
+  showing_performed: "of booked showings, 90 days",
+  pipeline_movement: "over 90 days",
+  follow_consistency: "of leads with no 10-day gap",
   responsiveness: "in working hours",
 };
 

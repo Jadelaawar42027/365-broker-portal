@@ -28,7 +28,7 @@
  * - missedOf(cell): how many of the counted items fell short (denominator minus numerator) and of how many, or null.
  * - shareText(share): a 0-1 share as "46%".
  * - closesText(closes, detail): "2 closes", or "2 closes (1 under $150K, counted as half)" when small deals count as part of a close.
- * - resultsLine(cells): showings, hot leads, closes and closed value, each with its time window.
+ * - resultsLine(cells): consulted leads that booked a showing, closes and closed value, each with its time window.
  * - movement(metric, before, after): whether a metric improved, stayed about the same or got worse between two weeks.
  * - phrase(metric, value): a metric's value in words for "went from ... to ..." ("about 6 working hours", "54%", "59 out of 100").
  * - lastWeekText(metric, topic, before, after): "Last week: Same-day replies. Reply time went from ... to ..., improving".
@@ -95,7 +95,7 @@ export const RESULTS_REVIEW: CoachingEntry = {
   agree: ["Pick the three deals most likely to move this month", "Book a showing or a firm next step on each this week", "Go through the hot list together next week"],
 };
 
-const RESULTS_METRICS: readonly CoachingMetricId[] = ["showings_completed", "hot_pipeline", "closes", "closed_value"];
+const RESULTS_METRICS: readonly CoachingMetricId[] = ["showing_booked", "closes", "closed_value", "pipeline_movement"];
 const NEAR_TARGET = 0.1;
 const EPSILON = 1e-9;
 
@@ -371,13 +371,13 @@ export function closesText(closes: number, detail: Record<string, number | null>
 
 export function resultsLine(cells: Partial<Record<CoachingMetricId, OneOnOneCell>>): string {
   const value = (m: CoachingMetricId) => cells[m]?.value ?? null;
-  const showings = value("showings_completed");
-  const hot = value("hot_pipeline");
+  const booked = cells.showing_booked;
   const closes = value("closes");
   const closed = value("closed_value");
   const parts = [
-    showings === null ? "showings: not enough data yet" : `${count(showings, "showing", "showings")} in the last 90 days`,
-    hot === null ? "hot leads: not enough data yet" : `${count(hot, "hot lead", "hot leads")} right now`,
+    booked?.value === null || booked?.value === undefined
+      ? "showings booked: not enough consulted leads yet"
+      : `${booked.numerator ?? 0} of ${count(booked.denominator ?? 0, "consulted lead", "consulted leads")} booked a showing in 90 days`,
     closes === null ? "closes: not enough data yet" : `${closesText(closes, cells.closes?.detail ?? null)}${closed === null ? "" : ` worth ${MONEY.format(closed)}`} in the last 12 months`,
   ];
   return parts.join(" · ");
