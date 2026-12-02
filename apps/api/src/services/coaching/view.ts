@@ -15,10 +15,11 @@
  * - oneOnOneCells(snapshot): every metric's status, value, target, points, weight, numerator, denominator, detail and evidence, for the 1:1 details.
  * - coachingEntries(playbook): the playbook's coaching entries (topic, question, things to agree, the one action) by metric; plain strings are skipped.
  * - evidenceLeadIds(snapshots): every lead id behind the behaviour metrics' evidence, to look up their names.
+ * - staleLeadIds(snapshot): the lead ids on a snapshot's stale Active list (rules v14+), to look up their names.
  * - toOverride(row): a stored topic override as the 1:1 logic takes it (set by the admin's first name), or null.
  * - topicSource(focus): where a week's topic came from (behaviour gap, results review or an admin's override), for the broker page.
  * - buildOverview(input): the team overview: totals (calls reviewed summed from the snapshots, by call date), who needs a 1:1 (full scores only, highest first, with plain-language details: last week's focus, what's slipping with example leads, results and this week's focus), and every broker's row (full scores highest first, then provisional highest first, then no score A-Z).
- * - buildBrokerPage(input): one broker's page: header numbers, focus areas with evidence, all metrics with an 8-week history, excused misses, the week's 1:1 topic (override, results review or behaviour gap, as on the overview), results context, pulse and 1:1 history with each week's topic and who set it.
+ * - buildBrokerPage(input): one broker's page: header numbers, focus areas with evidence, all metrics with an 8-week history, excused misses, the stale Active leads to retag or contact (longest without contact first), the week's 1:1 topic (override, results review or behaviour gap, as on the overview), results context, pulse and 1:1 history with each week's topic and who set it.
  */
 import {
   COACHING_METRICS,
@@ -105,6 +106,10 @@ function coachingEntries(playbook: Record<string, unknown>): Partial<Record<Coac
 
 export function evidenceLeadIds(snapshots: SnapshotRow[]): string[] {
   return [...new Set(snapshots.flatMap((s) => BEHAVIOUR_METRICS.flatMap((m) => (s.metrics[m]?.evidence ?? []).map((e) => e.leadId))))];
+}
+
+export function staleLeadIds(snapshot: SnapshotRow | null | undefined): string[] {
+  return (snapshot?.metrics.follow_consistency?.stale ?? []).map((x) => x.leadId);
 }
 
 function sumContext(snapshots: SnapshotRow[], key: string): number | null {
@@ -235,6 +240,7 @@ export function buildBrokerPage(input: {
   ghlLocationId: string | undefined;
   playbook?: Record<string, unknown>;
   overrides?: TopicOverrideRow[];
+  leadNames?: Map<string, string>;
 }): CoachingBrokerResponse {
   const entries = coachingEntries(input.playbook ?? {});
   const focusOf = (h: SnapshotRow) => weeklyFocus(oneOnOneCells(h), entries, toOverride((input.overrides ?? []).find((o) => o.weekStart === h.weekStart)));
@@ -276,6 +282,14 @@ export function buildBrokerPage(input: {
       decision: e.decision,
       decidedBy: e.decidedBy,
       ghlUrl: ghlContactUrl(input.ghlLocationId, e.leadId),
+    })),
+    staleActive: (current?.metrics.follow_consistency?.stale ?? []).map((x) => ({
+      leadId: x.leadId,
+      name: input.leadNames?.get(x.leadId) ?? null,
+      priority: x.priority,
+      days: x.days,
+      lastContactAt: x.lastContactAt,
+      ghlUrl: ghlContactUrl(input.ghlLocationId, x.leadId),
     })),
     topic: weekFocus?.topic ?? null,
     topicSource: topicSource(weekFocus),

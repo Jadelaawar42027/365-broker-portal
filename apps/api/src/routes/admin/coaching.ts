@@ -40,7 +40,7 @@ import { badRequest, HttpError, notFound } from "../../errors";
 import { currentActor } from "../../plugins/auth-guard";
 import { writeAudit } from "../../services/audit";
 import type { CoachStore } from "../../services/coaching/store";
-import { buildBrokerPage, buildOverview, evidenceLeadIds, type PortalBroker } from "../../services/coaching/view";
+import { buildBrokerPage, buildOverview, evidenceLeadIds, staleLeadIds, type PortalBroker } from "../../services/coaching/view";
 
 const DAY = 864e5;
 const weekQuery = z.object({ week: z.iso.date().optional() });
@@ -111,7 +111,8 @@ export function registerAdminCoachingRoutes(app: FastifyInstance): void {
         coach.playbook(),
         coach.brokerTopicOverrides(broker.brokerId),
       ]);
-      return buildBrokerPage({ weeks, week, broker, history, excuses, pulse, pulses, ghlLocationId: app.deps.env.GHL_LOCATION_ID, playbook, overrides });
+      const leadNames = await coach.leadNames(staleLeadIds(history.find((h) => h.weekStart === week?.weekStart)));
+      return buildBrokerPage({ weeks, week, broker, history, excuses, pulse, pulses, ghlLocationId: app.deps.env.GHL_LOCATION_ID, playbook, overrides, leadNames });
     },
   );
 

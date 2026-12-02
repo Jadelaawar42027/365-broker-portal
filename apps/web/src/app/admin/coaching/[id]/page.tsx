@@ -6,7 +6,8 @@
  * (marked "90-day data" when measured over 90 days; speed to follow also shows the first-call score and median time
  * to the next touch; reply time shows how many client messages needed no reply; showing conversion shows booked vs
  * completed showings, the median days to the first showing and the leads still pending); AI-excused misses
- * with Shelly's confirm / count-as-missed; this week's 1:1 topic (an admin's override with who set it and the note, the
+ * with Shelly's confirm / count-as-missed; the stale Active leads to retag or contact (no contact either way for 30+
+ * days, longest first, each linking to GHL); this week's 1:1 topic (an admin's override with who set it and the note, the
  * results review, or the behaviour gap) with a form to set or remove an override; results context (not scored); Shelly's
  * weekly pulse form; and the 1:1 history with each week's topic and who set it.
  *
@@ -24,6 +25,7 @@
  * - closesDetail(detail): "2 won; 1 under $150K counts as half a close" when small deals count as part of a close, or null.
  * - splitText(split): the week's score split in words ("results 70% and behaviour 30%"), from the snapshot's metric weights.
  * - metricDetail(metric, detail): the context line shown under a metric's name, or null.
+ * - staleText(lead): how long a stale lead has gone without contact ("87 days without contact · last contact Sep 3").
  */
 import {
   COACHING_METRIC_LABELS,
@@ -362,6 +364,35 @@ export default async function BrokerCoachingPage({
                     </ul>
                   )}
                 </Card>
+
+                <Card as="section" className="flex flex-col gap-4 px-6 py-5">
+                  <div>
+                    <h2 id="stale" className="text-xl font-bold">
+                      Stale Active leads: retag or contact
+                    </h2>
+                    <p className="mt-1 text-[15px] text-muted">
+                      Tagged Active or Buy Now with no contact either way for 30 days or more. Each one counts as a miss in follow-up consistency until it is contacted or retagged.
+                    </p>
+                  </div>
+                  {data.staleActive.length === 0 ? (
+                    <p className="text-[17px] text-muted">No stale Active leads this week.</p>
+                  ) : (
+                    <ul className="flex flex-col divide-y divide-line">
+                      {data.staleActive.map((lead) => (
+                        <li key={lead.leadId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+                          <span className="font-semibold">{lead.name ?? "Unnamed lead"}</span>
+                          {lead.priority ? <Pill tone="neutral">{lead.priority}</Pill> : null}
+                          <span className="text-[15px] text-muted tabular-nums">{staleText(lead)}</span>
+                          {lead.ghlUrl ? (
+                            <a href={lead.ghlUrl} target="_blank" rel="noreferrer" className="ml-auto inline-flex min-h-11 items-center text-base font-semibold text-brand underline-offset-2 hover:underline">
+                              Open in GHL<span className="sr-only"> for {lead.name ?? "this lead"} (opens in a new tab)</span>
+                            </a>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
               </div>
 
               <aside className="flex min-w-0 flex-col gap-6">
@@ -450,4 +481,9 @@ export default async function BrokerCoachingPage({
       )}
     </div>
   );
+}
+
+function staleText(lead: CoachingBrokerResponse["staleActive"][number]): string {
+  const days = `${lead.days} ${lead.days === 1 ? "day" : "days"} without contact`;
+  return lead.lastContactAt ? `${days} · last contact ${formatDate(lead.lastContactAt)}` : `${days} · no contact on record`;
 }

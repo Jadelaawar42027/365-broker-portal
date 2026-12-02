@@ -14,7 +14,7 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { HttpError, notFound } from "../errors";
 import { currentActor, requireBroker } from "../plugins/auth-guard";
-import { buildBrokerPage } from "../services/coaching/view";
+import { buildBrokerPage, staleLeadIds } from "../services/coaching/view";
 
 const DAY = 864e5;
 
@@ -42,7 +42,8 @@ export function registerMeCoachingRoutes(app: FastifyInstance): void {
         week ? coach.brokerHistory(brokerId, week.weekStart, 8) : Promise.resolve([]),
         coach.excuses(brokerId, new Date(weekEnd.getTime() - 28 * DAY), weekEnd),
       ]);
-      const page = buildBrokerPage({ weeks: week ? [week] : [], week, broker: row, history, excuses, pulse: null, pulses: [], ghlLocationId: app.deps.env.GHL_LOCATION_ID });
+      const leadNames = await coach.leadNames(staleLeadIds(history.find((h) => h.weekStart === week?.weekStart)));
+      const page = buildBrokerPage({ weeks: week ? [week] : [], week, broker: row, history, excuses, pulse: null, pulses: [], ghlLocationId: app.deps.env.GHL_LOCATION_ID, leadNames });
       return { ...page, pulse: null, history: page.history.map((h) => ({ ...h, pulse: null })) };
     },
   );

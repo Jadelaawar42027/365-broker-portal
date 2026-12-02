@@ -60,6 +60,7 @@ export type SnapshotRow = {
       window_days?: number | null;
       detail?: Record<string, number | null>;
       evidence?: Array<{ leadId: string; at: string; note: string; facts?: Record<string, string | number | boolean | null> }>;
+      stale?: Array<{ leadId: string; priority: string | null; lastContactAt: string | null; days: number }>;
     }
   >;
   focusAreas: Array<{ metric: string; action?: string | null; evidence?: Array<{ leadId: string; at: string; note: string }> }>;
