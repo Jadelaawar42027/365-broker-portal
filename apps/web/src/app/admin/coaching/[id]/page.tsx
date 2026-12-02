@@ -2,7 +2,7 @@
  * File: apps/web/src/app/admin/coaching/[id]/page.tsx
  * Purpose: One broker's coaching page for leadership: score, band, trend and data coverage; the two focus areas with
  * the leads behind them (linking to the GHL contact) and the playbook action; every metric, grouped into behaviour and results, with its own 0-100 points
- * (the score is their weighted average; a results target also sets its points), its target, an 8-week line and sample size
+ * (the score is their weighted average; a metric with no data yet counts at the team average, or a fixed number for results, and says so; a results target also sets its points), its target, an 8-week line and sample size
  * (marked "90-day data" when measured over 90 days; speed to follow also shows the first-call score and median time
  * to the next touch; reply time shows how many client messages needed no reply; showing booked shows booked vs
  * completed showings, the median days to the first showing, the leads still pending and, as a drill-down only, how many
@@ -22,6 +22,7 @@
  * - valueDetail(detail): closed value's context line ("1 close without a value in GHL"), or null.
  * - targetText(metric, target, placeholder): the target, plus " (placeholder)" when it is still to be set.
  * - showingDetail(detail): showing booked's context line ("2 completed · 1 booked · first showing 3 days median · 2 leads pending"), or null.
+ * - filledText(metric): "No data yet (team average used)" or "No data yet (50 points used)" for a metric with no data that still counts in the score (coach rules v16), else null.
  * - performedText(metric): showing performed for the drill-down under showing booked ("Showings performed: 7 of 13 (54%) · 3 with no sign they happened"), or null when Unknown.
  * - closesDetail(detail): "2 won; 1 under $150K counts as half a close" when small deals count as part of a close, or null.
  * - splitText(split): the week's score split in words ("results 70% and behaviour 30%"), from the snapshot's metric weights.
@@ -96,6 +97,11 @@ function showingDetail(detail: Record<string, number | null> | null): string | n
   const pending = detail.pending_leads;
   if (typeof pending === "number" && pending > 0) parts.push(`${pending} ${pending === 1 ? "lead" : "leads"} pending`);
   return parts.length ? parts.join(" · ") : null;
+}
+
+function filledText(metric: CoachingBrokerResponse["metrics"][number]): string | null {
+  if (metric.points !== null || metric.filledPoints === null) return null;
+  return metric.filledFrom === "team_median" ? "No data yet (team average used)" : `No data yet (${formatPoints(metric.filledPoints)} points used)`;
 }
 
 function performedText(metric: CoachingBrokerResponse["metrics"][number] | undefined): string | null {
@@ -311,9 +317,12 @@ export default async function BrokerCoachingPage({
                                 <span className="mt-1 block text-[14px] font-normal text-muted">{performedText(data.metrics.find((x) => x.metric === "showing_performed"))}</span>
                               ) : null}
                             </th>
-                            <td className="px-3 py-3 text-right text-[17px] font-bold tabular-nums">{formatPoints(m.points)}</td>
+                            <td className="px-3 py-3 text-right text-[17px] font-bold tabular-nums">
+                              {m.points === null && m.filledPoints !== null ? <span className="font-semibold text-muted">{formatPoints(m.filledPoints)}</span> : formatPoints(m.points)}
+                            </td>
                             <td className="px-3 py-3">
                               <MetricCell metric={m.metric} value={m.value} status={m.status} />
+                              {filledText(m) ? <span className="mt-1 block text-[13px] leading-tight text-muted">{filledText(m)}</span> : null}
                             </td>
                             <td className="px-3 py-3 whitespace-nowrap tabular-nums text-muted">
                               {formatCoachingTarget(m.metric, m.target)}
