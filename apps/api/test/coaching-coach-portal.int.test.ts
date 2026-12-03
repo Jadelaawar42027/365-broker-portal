@@ -4,12 +4,15 @@
  * grants (copied from coach-api migrations 1764072000000_events, 1764110000000_engine, 1764120000000_ai-layer,
  * 1764130000000_portal-access, 1764190000000_config-v8-playbook: SELECT on config, SELECT (id, name) on leads, and
  * 1764200000000_config-v9-fixed-targets: SELECT and column UPDATE on metric_targets, SELECT/INSERT on the append-only
- * metric_target_changes; 1764210000000_config-v10-consistency: SELECT and INSERT on the append-only topic_overrides), with
+ * metric_target_changes; 1764210000000_config-v10-consistency: SELECT and INSERT on the append-only topic_overrides;
+ * 1764280000000_config-v17-tier-cadence: SELECT and column UPDATE on consistency_cadence, SELECT/INSERT on the
+ * append-only consistency_cadence_changes), with
  * COACH_DATABASE_URL logging in as coach_portal. It checks that the app opens one
  * coach_portal connection even with HEALTH_SOURCE=none, that the Coaching store and the lead-matching health adapter
  * both use that same connection, that it reads lead names and the playbook but no other lead column, and that every Coaching route (overview, broker page, pulse insert and update, excuse
- * confirm then reject, editing a target with its change log, the broker's own page) works within coach_portal's grants,
- * and that coach_portal cannot rewrite or delete the target change log.
+ * confirm then reject, editing a target with its change log, editing a tier's follow-up cadence with its change log, the
+ * broker's own page) works within coach_portal's grants, and that coach_portal cannot rewrite or delete either change
+ * log, rename a tier or add one.
  *
  * Functions:
  * - asCoachPortal(url): the test database URL with coach_portal's login in place of the owner's.
@@ -101,6 +104,24 @@ GRANT SELECT ON coach.metric_targets, coach.metric_target_changes TO coach_porta
 GRANT UPDATE (target, updated_by_user_id, updated_by_name, updated_at) ON coach.metric_targets TO coach_portal;
 GRANT INSERT ON coach.metric_target_changes TO coach_portal;
 GRANT USAGE ON SEQUENCE coach.metric_target_changes_id_seq TO coach_portal;
+CREATE TABLE coach.consistency_cadence (
+  tier text PRIMARY KEY, position integer NOT NULL, limit_days integer NOT NULL CHECK (limit_days > 0), grace_days integer NOT NULL,
+  updated_by_user_id uuid, updated_by_name text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), CHECK (grace_days >= limit_days)
+);
+CREATE TABLE coach.consistency_cadence_changes (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tier text NOT NULL, old_limit_days integer, new_limit_days integer NOT NULL,
+  old_grace_days integer, new_grace_days integer NOT NULL, changed_by_user_id uuid, changed_by_name text NOT NULL,
+  changed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TRIGGER consistency_cadence_changes_no_update_delete
+  BEFORE UPDATE OR DELETE ON coach.consistency_cadence_changes
+  FOR EACH ROW EXECUTE FUNCTION coach.events_append_only();
+INSERT INTO coach.consistency_cadence (tier, position, limit_days, grace_days, updated_by_name) VALUES
+  ('Buy Now', 1, 4, 6, 'Initial cadence (rules v17)'), ('Active', 2, 7, 10, 'Initial cadence (rules v17)'), ('On Hold', 6, 30, 35, 'Initial cadence (rules v17)');
+GRANT SELECT ON coach.consistency_cadence, coach.consistency_cadence_changes TO coach_portal;
+GRANT UPDATE (limit_days, grace_days, updated_by_user_id, updated_by_name, updated_at) ON coach.consistency_cadence TO coach_portal;
+GRANT INSERT ON coach.consistency_cadence_changes TO coach_portal;
+GRANT USAGE ON SEQUENCE coach.consistency_cadence_changes_id_seq TO coach_portal;
 GRANT SELECT ON coach.weekly_snapshot, coach.excuse_checks, coach.call_reviews, coach.config TO coach_portal;
 GRANT SELECT (id, name) ON coach.leads TO coach_portal;
 GRANT SELECT, INSERT, UPDATE ON coach.manager_pulse TO coach_portal;
@@ -232,6 +253,24 @@ describe("Coaching routes within coach_portal's grants", () => {
     await expect(coachDb.$client`DELETE FROM coach.metric_target_changes`).rejects.toThrow(/permission denied/);
     await expect(coachDb.$client`DELETE FROM coach.metric_targets`).rejects.toThrow(/permission denied/);
     await expect(coachDb.$client`INSERT INTO coach.metric_targets (metric, target, updated_by_name) VALUES ('x', 1, 'x')`).rejects.toThrow(/permission denied/);
+  });
+
+  it("edits a tier's follow-up cadence and logs the change (column UPDATE on consistency_cadence, INSERT on the change log)", async () => {
+    const res = await ctx.call("PUT", `/v1/admin/coaching/cadence/${encodeURIComponent("Buy Now")}`, { cookie: owner, body: { limitDays: 3, graceDays: 5 } });
+    expect(res.statusCode).toBe(200);
+    const page = (await ctx.call("GET", "/v1/admin/coaching/targets", { cookie: owner })).json();
+    expect(page.cadence).toEqual([
+      expect.objectContaining({ tier: "Buy Now", limitDays: 3, graceDays: 5 }),
+      expect.objectContaining({ tier: "Active", limitDays: 7, graceDays: 10 }),
+      expect.objectContaining({ tier: "On Hold", limitDays: 30, graceDays: 35 }),
+    ]);
+    expect(page.cadenceChanges).toEqual([expect.objectContaining({ tier: "Buy Now", oldLimitDays: 4, newLimitDays: 3, oldGraceDays: 6, newGraceDays: 5 })]);
+    const coachDb = ctx.app.deps.coachDb!;
+    await expect(coachDb.$client`UPDATE coach.consistency_cadence_changes SET new_grace_days = 1`).rejects.toThrow(/append-only|permission denied/);
+    await expect(coachDb.$client`DELETE FROM coach.consistency_cadence_changes`).rejects.toThrow(/permission denied/);
+    await expect(coachDb.$client`UPDATE coach.consistency_cadence SET tier = 'Hot' WHERE tier = 'Active'`).rejects.toThrow(/permission denied/);
+    await expect(coachDb.$client`INSERT INTO coach.consistency_cadence (tier, position, limit_days, grace_days, updated_by_name) VALUES ('Hot', 9, 1, 2, 'x')`).rejects.toThrow(/permission denied/);
+    await expect(coachDb.$client`DELETE FROM coach.consistency_cadence`).rejects.toThrow(/permission denied/);
   });
 
   it("sets and removes a 1:1 topic override (SELECT and INSERT on the append-only topic_overrides)", async () => {

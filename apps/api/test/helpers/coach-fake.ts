@@ -2,8 +2,9 @@
  * File: apps/api/test/helpers/coach-fake.ts
  * Purpose: An in-memory stand-in for the coach service's store, so Coaching routes and views can be tested without the
  * coach database. Snapshots, excuses, pulses, the playbook, lead names and targets are plain seed values the test fills in;
- * decisions, pulses, target changes, score split changes and topic overrides are recorded. Without `resultsPercent` the
- * store has no score split, as before coach rules v12.
+ * decisions, pulses, target changes, score split changes, cadence changes and topic overrides are recorded. Without
+ * `resultsPercent` the store has no score split, as before coach rules v12; without `cadence` it has no follow-up
+ * cadence, as before coach rules v17.
  *
  * Functions:
  * - snapshot(brokerId, weekStart, overrides): a weekly snapshot row with sensible defaults.
@@ -56,6 +57,7 @@ export function createFakeCoachStore(
     leadNames?: Record<string, string>;
     targets?: Record<string, number>;
     resultsPercent?: number;
+    cadence?: Array<{ tier: string; limitDays: number; graceDays: number }>;
     overrides?: TopicOverrideRow[];
   } = {},
 ) {
@@ -64,6 +66,8 @@ export function createFakeCoachStore(
   const targetChanges: Array<{ metric: string; oldTarget: number | null; newTarget: number; changedByName: string; changedAt: string }> = [];
   let split = seed.resultsPercent === undefined ? null : { resultsPercent: seed.resultsPercent, updatedByName: "Initial split", updatedAt: "2026-11-30T12:00:00.000Z" };
   const splitChanges: Array<{ oldResultsPercent: number | null; newResultsPercent: number; changedByName: string; changedAt: string }> = [];
+  const cadence = (seed.cadence ?? []).map((c) => ({ ...c, updatedByName: "Initial cadence", updatedAt: "2026-12-03T12:00:00.000Z" }));
+  const cadenceChanges: Array<{ tier: string; oldLimitDays: number | null; newLimitDays: number; oldGraceDays: number | null; newGraceDays: number; changedByName: string; changedAt: string }> = [];
   const snapshots = seed.snapshots ?? [];
   const excuses = seed.excuses ?? [];
   const pulses = seed.pulses ?? [];
@@ -108,11 +112,22 @@ export function createFakeCoachStore(
       splitChanges.unshift({ oldResultsPercent: old, newResultsPercent: input.resultsPercent, changedByName: input.userName, changedAt });
       return { oldResultsPercent: old };
     },
+    cadence: async () => cadence,
+    cadenceChanges: async (limit) => cadenceChanges.slice(0, limit),
+    setCadence: async (input) => {
+      const i = cadence.findIndex((c) => c.tier === input.tier);
+      const row = cadence[i];
+      if (!row) return null;
+      const changedAt = new Date().toISOString();
+      cadence[i] = { tier: input.tier, limitDays: input.limitDays, graceDays: input.graceDays, updatedByName: input.userName, updatedAt: changedAt };
+      cadenceChanges.unshift({ tier: input.tier, oldLimitDays: row.limitDays, newLimitDays: input.limitDays, oldGraceDays: row.graceDays, newGraceDays: input.graceDays, changedByName: input.userName, changedAt });
+      return { oldLimitDays: row.limitDays, oldGraceDays: row.graceDays };
+    },
     topicOverrides: async (weekStarts, brokerId) =>
       latest(overrides.filter((o) => weekStarts.includes(o.weekStart) && (!brokerId || o.brokerId === brokerId))),
     brokerTopicOverrides: async (brokerId) => latest(overrides.filter((o) => o.brokerId === brokerId)),
     setTopicOverride: async (input) =>
       void overrides.push({ brokerId: input.brokerId, weekStart: input.weekStart, topic: input.topic, note: input.note, setByName: input.userName, setAt: new Date(Date.now() + overrides.length).toISOString() }),
   } satisfies CoachStore;
-  return { store, decisions, pulses, targetChanges, splitChanges, overrides };
+  return { store, decisions, pulses, targetChanges, splitChanges, cadenceChanges, overrides };
 }

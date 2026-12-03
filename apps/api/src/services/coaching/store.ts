@@ -5,7 +5,8 @@
  * grants: SELECT on coach.weekly_snapshot, config, excuse_checks and excuse_decisions, SELECT (id, name) on coach.leads, INSERT on excuse_decisions,
  * INSERT/UPDATE on manager_pulse, SELECT and UPDATE (target and who/when) on metric_targets, SELECT/INSERT on
  * metric_target_changes, SELECT and UPDATE (results percent and who/when) on score_split, SELECT/INSERT on
- * score_split_changes and SELECT/INSERT on topic_overrides (append-only); nothing in the portal's own schema. Every query is a postgres.js tagged template
+ * score_split_changes, SELECT and UPDATE (limit, grace and who/when) on consistency_cadence, SELECT/INSERT on
+ * consistency_cadence_changes and SELECT/INSERT on topic_overrides (append-only); nothing in the portal's own schema. Every query is a postgres.js tagged template
  * on that connection's client, so values are always sent as parameters; dates are sent as ISO strings cast to
  * timestamptz, because the Drizzle driver leaves postgres.js without a Date serializer.
  *
@@ -32,6 +33,11 @@
  * - scoreSplitChanges(limit): the score split change log, newest first (empty before rules v12).
  * - setScoreSplit(input): changes the results percent and logs the change in one transaction; returns the old percent, or
  *   null when there is no split row.
+ * - cadence(): every lead tier's follow-up cadence (expected rhythm and grace limit, working days) with who changed it
+ *   last and when, in the coach's order, or empty before coach rules v17 (no consistency_cadence table yet).
+ * - cadenceChanges(limit): the cadence change log, newest first (empty before rules v17).
+ * - setCadence(input): changes one tier's rhythm and grace limit and logs the change in one transaction; returns the old
+ *   values, or null when the tier has no cadence row.
  * - topicOverrides(weekStarts, brokerId): the newest 1:1 topic override per broker and week for the given weeks (one broker or all).
  * - brokerTopicOverrides(brokerId): the newest override per week for one broker.
  * - setTopicOverride(input): appends an override for a broker and week (topic null clears it).
@@ -104,6 +110,11 @@ export function createCoachStore(coachDb: Database) {
   const sql = coachDb.$client;
   const hasScoreSplit = async () => {
     const [row] = await sql<Array<{ ok: boolean }>>`SELECT to_regclass('coach.score_split') IS NOT NULL AS ok`;
+    return row?.ok === true;
+  };
+
+  const hasCadence = async () => {
+    const [row] = await sql<Array<{ ok: boolean }>>`SELECT to_regclass('coach.consistency_cadence') IS NOT NULL AS ok`;
     return row?.ok === true;
   };
 
@@ -253,6 +264,43 @@ export function createCoachStore(coachDb: Database) {
           INSERT INTO coach.score_split_changes (old_results_percent, new_results_percent, changed_by_user_id, changed_by_name)
           VALUES (${row.resultsPercent}, ${input.resultsPercent}, ${input.userId}, ${input.userName})`;
         return { oldResultsPercent: row.resultsPercent };
+      });
+    },
+
+    async cadence(): Promise<Array<{ tier: string; limitDays: number; graceDays: number; updatedByName: string; updatedAt: string }>> {
+      if (!(await hasCadence())) return [];
+      const rows = await sql<Array<{ tier: string; limitDays: number; graceDays: number; updatedByName: string; updatedAt: Date }>>`
+        SELECT tier, limit_days AS "limitDays", grace_days AS "graceDays", updated_by_name AS "updatedByName", updated_at AS "updatedAt"
+        FROM coach.consistency_cadence ORDER BY position, tier`;
+      return rows.map((r) => ({ ...r, updatedAt: new Date(r.updatedAt).toISOString() }));
+    },
+
+    async cadenceChanges(limit: number): Promise<
+      Array<{ tier: string; oldLimitDays: number | null; newLimitDays: number; oldGraceDays: number | null; newGraceDays: number; changedByName: string; changedAt: string }>
+    > {
+      if (!(await hasCadence())) return [];
+      const rows = await sql<
+        Array<{ tier: string; oldLimitDays: number | null; newLimitDays: number; oldGraceDays: number | null; newGraceDays: number; changedByName: string; changedAt: Date }>
+      >`
+        SELECT tier, old_limit_days AS "oldLimitDays", new_limit_days AS "newLimitDays", old_grace_days AS "oldGraceDays",
+               new_grace_days AS "newGraceDays", changed_by_name AS "changedByName", changed_at AS "changedAt"
+        FROM coach.consistency_cadence_changes ORDER BY changed_at DESC, id DESC LIMIT ${limit}`;
+      return rows.map((r) => ({ ...r, changedAt: new Date(r.changedAt).toISOString() }));
+    },
+
+    async setCadence(input: { tier: string; limitDays: number; graceDays: number; userId: string; userName: string }): Promise<{ oldLimitDays: number; oldGraceDays: number } | null> {
+      return sql.begin(async (tx) => {
+        const [row] = await tx<Array<{ limitDays: number; graceDays: number }>>`
+          SELECT limit_days AS "limitDays", grace_days AS "graceDays" FROM coach.consistency_cadence WHERE tier = ${input.tier} FOR UPDATE`;
+        if (!row) return null;
+        await tx`
+          UPDATE coach.consistency_cadence SET limit_days = ${input.limitDays}, grace_days = ${input.graceDays},
+            updated_by_user_id = ${input.userId}, updated_by_name = ${input.userName}, updated_at = now()
+          WHERE tier = ${input.tier}`;
+        await tx`
+          INSERT INTO coach.consistency_cadence_changes (tier, old_limit_days, new_limit_days, old_grace_days, new_grace_days, changed_by_user_id, changed_by_name)
+          VALUES (${input.tier}, ${row.limitDays}, ${input.limitDays}, ${row.graceDays}, ${input.graceDays}, ${input.userId}, ${input.userName})`;
+        return { oldLimitDays: row.limitDays, oldGraceDays: row.graceDays };
       });
     },
 

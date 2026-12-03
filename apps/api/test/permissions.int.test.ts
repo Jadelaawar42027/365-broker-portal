@@ -5,7 +5,7 @@
  * and persona notes never appear in any broker-facing response.
  *
  * Functions:
- * - normalisePath(path): turns a tested URL into its OpenAPI path ({key}, {system}, no query string).
+ * - normalisePath(path): turns a tested URL into its OpenAPI path ({key}, {system}, {metric}, {tier}, no query string).
  * - adminRoutes(brokerId, brokerStepId, chapterId): every admin route with sample ids and valid bodies, so none can be missed.
  */
 import { files } from "@bp/db";
@@ -25,6 +25,7 @@ function normalisePath(path: string): string {
     .replace("/contracts/broker_agreement/", "/contracts/{key}/")
     .replace(/\/(accounts|integrations)\/google\//, "/$1/{system}/")
     .replace(/\/coaching\/targets\/[a-z_]+$/, "/coaching/targets/{metric}")
+    .replace(/\/coaching\/cadence\/[^/]+$/, "/coaching/cadence/{tier}")
     .replace(/\/metrics\/[a-z_]+$/, "/metrics/{metric}");
 }
 
@@ -120,6 +121,7 @@ function adminRoutes(brokerId: string, brokerStepId: string, chapterId = brokerS
     ["PUT", `/v1/admin/coaching/brokers/${brokerId}/topic`, { weekStart: "2026-11-16", topic: "x", note: "" }],
     ["PUT", "/v1/admin/coaching/targets/call_quality", { value: 1 }],
     ["PUT", "/v1/admin/coaching/score-split", { resultsPercent: 70 }],
+    ["PUT", "/v1/admin/coaching/cadence/Active", { limitDays: 7, graceDays: 10 }],
   ];
 }
 
