@@ -9,7 +9,8 @@
  *
  * Functions:
  * - MetricDetailDialog({ brokerId, metric, week, onClose }): opens the dialog, loads the drill-down and renders it.
- * - valueLine(detail): "100% · 4 of 4" or "61 · 11 calls" for the header.
+ * - valueLine(detail): "100% · 4 of 4", "61 · 11 calls", or "84% average across 12 leads" for follow-up consistency
+ *   (partial credit since coach rules v17) for the header.
  * - needText(detail): the "No data yet" sentence for a metric that counts at filled points.
  * - LeadList({ title, tone, rows }): one titled list of leads with their deciding fact.
  * - excludedGroups(rows): the excluded leads grouped by reason, in a stable order.
@@ -49,6 +50,7 @@ function valueLine(d: CoachingMetricDetailResponse): string {
   if (d.value === null) return "No data yet";
   const value = formatCoachingValue(d.metric, d.value);
   if (d.numerator !== null && d.denominator !== null && d.metric !== "closed_value") return `${value} · ${d.numerator} of ${d.denominator}`;
+  if (d.metric === "follow_consistency") return `${value} average across ${unit(d.metric, d.sample)}`;
   return `${value} · ${unit(d.metric, d.sample)}`;
 }
 

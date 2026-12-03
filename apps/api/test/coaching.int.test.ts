@@ -2,7 +2,8 @@
  * File: apps/api/test/coaching.int.test.ts
  * Purpose: Integration tests for the Coaching section: leadership reads the overview and a broker's page, Shelly's
  * pulse and excuse decisions are saved and audit-logged, fixed targets are edited with a change log and audit_log
- * (typed values range-checked and converted), an admin's 1:1 topic override shows on the overview, the broker page and
+ * (typed values range-checked and converted), each lead tier's follow-up cadence (rhythm and grace limit) is edited the
+ * same way, an admin's 1:1 topic override shows on the overview, the broker page and
  * its history and is audit-logged (and can be removed), the section answers 503 when the coach database isn't
  * connected, and a broker's own coaching route only ever returns their own data (no IDOR), with pulse notes hidden.
  *
@@ -21,7 +22,15 @@ let owner: string;
 let brokerA: Awaited<ReturnType<TestContext["createBroker"]>>;
 let brokerB: Awaited<ReturnType<TestContext["createBroker"]>>;
 const seed: { snapshots: SnapshotRow[]; excuses: ExcuseRow[]; pulses: PulseRow[] } = { snapshots: [], excuses: [], pulses: [] };
-const fake = createFakeCoachStore({ ...seed, targets: { promises_kept: 0.8, call_quality: 65, closed_value: 500000 } });
+const fake = createFakeCoachStore({
+  ...seed,
+  targets: { promises_kept: 0.8, call_quality: 65, closed_value: 500000 },
+  cadence: [
+    { tier: "Buy Now", limitDays: 4, graceDays: 6 },
+    { tier: "Active", limitDays: 7, graceDays: 10 },
+    { tier: "Low Priority", limitDays: 30, graceDays: 35 },
+  ],
+});
 
 beforeAll(async () => {
   ctx = await createTestContext({ coach: fake.store, env: { COACHING_BROKER_VIEW: "true" } });
@@ -96,6 +105,31 @@ describe("leadership", () => {
     expect((await ctx.call("PUT", "/v1/admin/coaching/targets/showing_performed", { cookie: owner, body: { value: 5 } })).statusCode).toBe(404);
   });
 
+  it("lists the follow-up cadence and changes one tier's rhythm and grace limit, with the change log and audit_log", async () => {
+    const before = (await ctx.call("GET", "/v1/admin/coaching/targets", { cookie: owner })).json();
+    expect(before.cadence.map((c: { tier: string }) => c.tier)).toEqual(["Buy Now", "Active", "Low Priority"]);
+    const res = await ctx.call("PUT", `/v1/admin/coaching/cadence/${encodeURIComponent("Low Priority")}`, { cookie: owner, body: { limitDays: 25, graceDays: 30 } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true, limitDays: 25, graceDays: 30 });
+    const after = (await ctx.call("GET", "/v1/admin/coaching/targets", { cookie: owner })).json();
+    expect(after.cadence.find((c: { tier: string }) => c.tier === "Low Priority")).toMatchObject({ limitDays: 25, graceDays: 30 });
+    expect(after.cadenceChanges[0]).toMatchObject({ tier: "Low Priority", oldLimitDays: 30, newLimitDays: 25, oldGraceDays: 35, newGraceDays: 30 });
+    expect(after.cadenceChanges[0].changedByName).toBeTruthy();
+    const rows = await ctx.db.select().from(auditLog).where(eq(auditLog.action, "coaching.cadence_changed"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.before).toEqual({ tier: "Low Priority", limitDays: 30, graceDays: 35 });
+    expect(rows[0]!.after).toEqual({ tier: "Low Priority", limitDays: 25, graceDays: 30 });
+  });
+
+  it("rejects a cadence that is not whole working days from 1 to 90, a grace limit below the rhythm, and an unknown tier", async () => {
+    for (const body of [{ limitDays: 0, graceDays: 3 }, { limitDays: 7, graceDays: 91 }, { limitDays: 7.5, graceDays: 10 }, { limitDays: 7, graceDays: 5 }]) {
+      expect((await ctx.call("PUT", "/v1/admin/coaching/cadence/Active", { cookie: owner, body })).statusCode).toBe(400);
+    }
+    expect((await ctx.call("PUT", "/v1/admin/coaching/cadence/Hot", { cookie: owner, body: { limitDays: 3, graceDays: 4 } })).statusCode).toBe(404);
+    const active = (await ctx.call("GET", "/v1/admin/coaching/targets", { cookie: owner })).json().cadence.find((c: { tier: string }) => c.tier === "Active");
+    expect(active).toMatchObject({ limitDays: 7, graceDays: 10 });
+  });
+
   it("sets a 1:1 topic override, shows it with who set it and the note, logs it, and can remove it", async () => {
     const url = `/v1/admin/coaching/brokers/${brokerB.brokerId}/topic`;
     const body = { weekStart: "2026-11-16", topic: "Hand-offs from setters", note: "Two setter leads waited a day" };
@@ -141,8 +175,9 @@ describe("brokers", () => {
       ["GET", "/v1/admin/coaching/overview"],
       ["GET", `/v1/admin/coaching/brokers/${brokerA.brokerId}`],
       ["GET", "/v1/admin/coaching/targets"],
+      ["PUT", "/v1/admin/coaching/cadence/Active"],
     ] as const) {
-      expect((await ctx.call(method, url, { cookie: brokerA.cookie })).statusCode).toBe(403);
+      expect((await ctx.call(method, url, { cookie: brokerA.cookie, ...(method === "PUT" ? { body: { limitDays: 1, graceDays: 1 } } : {}) })).statusCode).toBe(403);
     }
   });
 

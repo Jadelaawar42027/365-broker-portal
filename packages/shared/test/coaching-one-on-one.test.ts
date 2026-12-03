@@ -182,8 +182,8 @@ describe("plain sentences", () => {
   it("say the actual number and the target in words", () => {
     expect(slippingSentence("responsiveness", red(923, 60, 28, 7))).toBe("Replies to clients take about 15 working hours (target: within 1 hour)");
     expect(slippingSentence("on_time_touches", amber(0.541, 0.571, 54.1, 10))).toBe("54% of deadlines were met on time (new leads, after consultations and no-shows, agreed dates) (target: 57% or more)");
-    expect(slippingSentence("follow_consistency", red(0.333, 0.7, 33.3, 5))).toBe("33% of Active and Buy Now leads were contacted at least every 7 days over the last 30 days (target: 70% or more)");
-    expect(slippingSentence("next_step_coverage", red(0.167, 0.8, 16.7, 8))).toBe("17% of Active and Buy Now leads have a next step booked (target: 80% or more)");
+    expect(slippingSentence("follow_consistency", red(0.333, 0.7, 33.3, 5))).toBe("On average, 33% of each lead's last 30 days was within its follow-up grace limit (Buy Now 6 working days, Active 10, Nurture 18, Low Priority, On Hold and Long Term 35) (target: 70% or more)");
+    expect(slippingSentence("next_step_coverage", red(0.167, 0.8, 16.7, 8))).toBe("17% of Buy Now, Active, Nurture and Needs More Time leads have a next step booked (target: 80% or more)");
     expect(slippingSentence("promises_kept", amber(0.6, 0.643, 60, 7))).toBe("60% of promises to clients were kept on time (target: 64% or more)");
     expect(slippingSentence("call_quality", amber(57.3, 57.9, 57.3, 8))).toBe("Calls rate 57 out of 100 on the call checklist (target: 58 or more)");
     expect(slippingSentence("call_quality", amber(57.5, 58.2, 57.5, 8))).toBe("Calls rate 57.5 out of 100 on the call checklist (target: 58.2 or more)");
@@ -199,6 +199,11 @@ describe("plain sentences", () => {
   it("explain each example lead in plain words", () => {
     expect(exampleText("on_time_touches", { reason: "idle", dueAt: "2026-11-17T15:00:00Z", daysWithoutTouch: 12 })).toBe("went 12 days without broker contact");
     expect(exampleText("follow_consistency", { gapDays: 19.8, gapFrom: "2026-10-27T15:00:00Z", gapTo: "2026-11-16T15:00:00Z", neverTouched: false })).toBe("20 days without contact (Oct 27 to Nov 16)");
+    expect(
+      exampleText("follow_consistency", { gapDays: 14.1, workingDays: true, tier: "Active", share: 0.805, gapFrom: "2026-11-04T15:00:00Z", gapTo: "2026-11-25T17:00:00Z", neverTouched: false }),
+    ).toBe("14 working days without contact (Nov 4 to Nov 25) (Active), 81% of the last 30 days within grace");
+    expect(exampleText("next_step_coverage", { priority: null, tier: "Active" })).toBe("Active lead with no next step booked");
+    expect(exampleText("next_step_coverage", { priority: "Nurture", tier: "Nurture" })).toBe("Nurture lead with no next step booked");
     expect(exampleText("follow_consistency", { gapDays: 30, gapFrom: "2026-10-24T15:00:00Z", gapTo: "2026-11-23T11:00:00Z", neverTouched: true })).toBe("never contacted");
     expect(exampleText("on_time_touches", { reason: "agreed_followup", dueAt: "2026-11-18T15:00:00Z", daysWithoutTouch: 3 })).toBe("the follow-up the client agreed for Nov 18 was missed");
     expect(exampleText("responsiveness", { messageAt: "2026-11-18T15:00:00Z", minutes: 900, replied: true })).toBe("waited about 15 working hours for a reply on Nov 18");

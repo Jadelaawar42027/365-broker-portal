@@ -227,11 +227,11 @@ export function slippingSentence(metric: CoachingMetricId, cell: OneOnOneCell): 
     }
     case "follow_consistency": {
       const [v, t] = percent(value, target);
-      return `${v} of Active and Buy Now leads were contacted at least every 7 days over the last 30 days${t ? ` (target: ${t} or more)` : ""}`;
+      return `On average, ${v} of each lead's last 30 days was within its follow-up grace limit (Buy Now 6 working days, Active 10, Nurture 18, Low Priority, On Hold and Long Term 35)${t ? ` (target: ${t} or more)` : ""}`;
     }
     case "next_step_coverage": {
       const [v, t] = percent(value, target);
-      return `${v} of Active and Buy Now leads have a next step booked${t ? ` (target: ${t} or more)` : ""}`;
+      return `${v} of Buy Now, Active, Nurture and Needs More Time leads have a next step booked${t ? ` (target: ${t} or more)` : ""}`;
     }
     case "promises_kept": {
       const [v, t] = percent(value, target);
@@ -338,13 +338,17 @@ export function exampleText(metric: CoachingMetricId, facts: Record<string, stri
       return minutes === null ? `no follow-up after the call on ${when}${noNextStep}` : `next contact ${workTime(minutes)} after the call on ${when}${noNextStep}`;
     }
     case "next_step_coverage":
-      return `${typeof facts.priority === "string" ? facts.priority : "Active"} lead with no next step booked`;
+      return `${typeof facts.tier === "string" ? facts.tier : typeof facts.priority === "string" ? facts.priority : "Active"} lead with no next step booked`;
     case "follow_consistency": {
       if (facts.neverTouched === true) return "never contacted";
       const days = typeof facts.gapDays === "number" ? Math.round(facts.gapDays) : null;
       const from = date("gapFrom");
       const to = date("gapTo");
-      return days === null ? null : `${days} days without contact${from && to ? ` (${from} to ${to})` : ""}`;
+      if (days === null) return null;
+      const span = from && to ? ` (${from} to ${to})` : "";
+      if (facts.workingDays !== true) return `${days} days without contact${span}`;
+      const within = typeof facts.share === "number" ? `, ${Math.round(facts.share * 100)}% of the last 30 days within grace` : "";
+      return `${days} working days without contact${span}${typeof facts.tier === "string" ? ` (${facts.tier})` : ""}${within}`;
     }
     case "call_quality":
       return typeof facts.score === "number" ? `call on ${date("callAt")} rated ${facts.score} out of 100` : null;

@@ -11,8 +11,10 @@
  * - registerAdminCoachingRoutes(app): mounts GET /v1/admin/coaching/overview, GET /v1/admin/coaching/brokers/:id,
  *   GET /v1/admin/coaching/brokers/:id/metrics/:metric (the drill-down: every lead behind one metric),
  *   POST /v1/admin/coaching/excuses/decision, PUT /v1/admin/coaching/brokers/:id/pulse, GET /v1/admin/coaching/targets
- *   and PUT /v1/admin/coaching/targets/:metric (the typed value is range-checked, converted, saved with the change log
- *   and audit-logged; the new colour applies from the next engine run and Monday snapshot), and
+ *   (targets, score split and follow-up cadence with their change logs), PUT /v1/admin/coaching/targets/:metric (the typed
+ *   value is range-checked, converted, saved with the change log and audit-logged; the new colour applies from the next
+ *   engine run and Monday snapshot), PUT /v1/admin/coaching/cadence/:tier (one lead tier's expected rhythm and grace
+ *   limit in working days, range-checked, saved with the change log and audit-logged), and
  *   PUT /v1/admin/coaching/brokers/:id/topic (sets or clears a broker's 1:1 topic for a week, with a note; appended and
  *   audit-logged).
  */
@@ -23,6 +25,7 @@ import {
   coachingMetricDetailResponseSchema,
   coachingMetricSchema,
   coachingOverviewResponseSchema,
+  coachingCadenceBodySchema,
   coachingScoreSplitBodySchema,
   coachingTargetBodySchema,
   coachingTargetsResponseSchema,
@@ -30,6 +33,7 @@ import {
   pulseBodySchema,
   topicOverrideBodySchema,
   targetFromInput,
+  cadenceRangeError,
   splitRangeError,
   targetRangeError,
   type CoachingMetricId,
@@ -203,15 +207,54 @@ export function registerAdminCoachingRoutes(app: FastifyInstance): void {
   r.get("/v1/admin/coaching/targets", { schema: { response: { 200: coachingTargetsResponseSchema } } }, async () => {
     const coach = requireCoach(app);
     const known = new Set<string>(COACHING_METRICS);
-    const [targets, changes, split, splitChanges] = await Promise.all([coach.targets(), coach.targetChanges(50), coach.scoreSplit(), coach.scoreSplitChanges(50)]);
+    const [targets, changes, split, splitChanges, cadence, cadenceChanges] = await Promise.all([
+      coach.targets(),
+      coach.targetChanges(50),
+      coach.scoreSplit(),
+      coach.scoreSplitChanges(50),
+      coach.cadence(),
+      coach.cadenceChanges(50),
+    ]);
     const order = (m: string) => COACHING_METRICS.indexOf(m as CoachingMetricId);
     return {
       targets: targets.filter((t) => known.has(t.metric)).sort((a, b) => order(a.metric) - order(b.metric)) as Array<(typeof targets)[number] & { metric: CoachingMetricId }>,
       changes: changes.filter((c) => known.has(c.metric)) as Array<(typeof changes)[number] & { metric: CoachingMetricId }>,
       split,
       splitChanges,
+      cadence,
+      cadenceChanges,
     };
   });
+
+  r.put(
+    "/v1/admin/coaching/cadence/:tier",
+    {
+      schema: {
+        params: z.object({ tier: z.string().trim().min(1).max(60) }),
+        body: coachingCadenceBodySchema,
+        response: { 200: z.object({ ok: z.literal(true), limitDays: z.number(), graceDays: z.number() }) },
+      },
+    },
+    async (request) => {
+      const coach = requireCoach(app);
+      const actor = currentActor(request);
+      const { tier } = request.params;
+      const { limitDays, graceDays } = request.body;
+      const problem = cadenceRangeError(limitDays, graceDays);
+      if (problem) throw badRequest(problem);
+      const saved = await coach.setCadence({ tier, limitDays, graceDays, userId: actor.userId, userName: actor.name });
+      if (!saved) throw notFound("That lead tier has no follow-up cadence to change.");
+      await writeAudit(app.deps.db, {
+        actorUserId: actor.userId,
+        action: "coaching.cadence_changed",
+        entityType: "user",
+        entityId: actor.userId,
+        before: { tier, limitDays: saved.oldLimitDays, graceDays: saved.oldGraceDays },
+        after: { tier, limitDays, graceDays },
+      });
+      return { ok: true as const, limitDays, graceDays };
+    },
+  );
 
   r.put(
     "/v1/admin/coaching/score-split",
