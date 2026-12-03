@@ -383,7 +383,7 @@ export default async function BrokerCoachingPage({
                       Stale Active leads: retag or contact
                     </h2>
                     <p className="mt-1 text-[15px] text-muted">
-                      Tagged Active or Buy Now with no contact either way for 30 days or more. Each one counts as a miss in follow-up consistency until it is contacted or retagged.
+                      Buy Now and Active leads (untagged live leads count as Active) with no contact either way for 30 days or more. Each one keeps losing follow-up consistency until it is contacted or retagged.
                     </p>
                   </div>
                   {data.staleActive.length === 0 ? (
