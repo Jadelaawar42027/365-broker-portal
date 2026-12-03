@@ -231,8 +231,8 @@ export const COACHING_WINDOW_LABELS: Record<CoachingMetricId, string> = {
 export const COACHING_METRIC_MEASURES: Record<CoachingMetricId, string> = {
   speed_to_follow: "After each call of a minute or more, how fast the broker followed up and whether a next contact was set (0-100 points per call, averaged).",
   on_time_touches: "Of the deadlines that fell due (first touch on a new lead, follow-up after a consultation or no-show, an agreed date, an appointment), the share met on time.",
-  follow_consistency: "Of the Active and Buy Now leads, the share with no gap longer than 10 days without contact in the last 30 days; time until a date agreed with the client does not count.",
-  next_step_coverage: "Of the Active and Buy Now leads, the share with an agreed next step still ahead right now.",
+  follow_consistency: "Every live lead is held to its tier's rhythm in working days (Buy Now 4, Active 7, Nurture 14, Low Priority, On Hold and Long Term 30). Time only counts against a lead past its grace limit; each lead scores the share of its last 30 days within grace, and this is the average. Time until a date agreed with the client does not count.",
+  next_step_coverage: "Of the Buy Now, Active, Nurture and Needs More Time leads (untagged live leads count as Active), the share with an agreed next step still ahead right now.",
   call_quality: "The average AI review score of the broker's calls.",
   responsiveness: "The median working time the broker took to answer a client's message or missed call.",
   promises_kept: "Of the promises the broker made to clients that fell due, the share kept by their due date.",
