@@ -4,10 +4,11 @@
  * invite and reset links), onboarding steps and file records, agreements, commission history, persona, training
  * progress and quiz answers, provisioning tasks, and every audit_log row about them, in one transaction. Then it removes
  * every stored file under brokers/{brokerId}/ in the bucket. One audit row remains, saying which admin deleted a broker
- * and when, with counts only and no personal details. Google Workspace and GoHighLevel accounts are not touched.
+ * and when, with counts only and no personal details. Google Workspace and GoHighLevel accounts are not touched. An
+ * optional afterDelete step runs inside the same transaction (the admin route queues deactivating the broker on the AI roster).
  *
  * Functions:
- * - deleteBrokerCompletely(deps, input): deletes the broker after checking the typed name matches; returns what was removed.
+ * - deleteBrokerCompletely(deps, input): deletes the broker after checking the typed name matches, runs input.afterDelete(tx) when given; returns what was removed.
  * - sameName(a, b): true when two names match, ignoring case and extra spaces.
  */
 import {
@@ -20,6 +21,7 @@ import {
   users,
   verifications,
   type Database,
+  type DbOrTx,
 } from "@bp/db";
 import type { FileStorage } from "@bp/shared/node";
 import { eq, inArray, or } from "drizzle-orm";
@@ -44,7 +46,7 @@ function sameName(a: string, b: string): boolean {
 
 export async function deleteBrokerCompletely(
   deps: { db: Database; storage: FileStorage; log: { error: (object: object, message: string) => void } },
-  input: { brokerId: string; confirmName: string; actorUserId: string },
+  input: { brokerId: string; confirmName: string; actorUserId: string; afterDelete?: (tx: DbOrTx) => Promise<unknown> },
 ): Promise<BrokerDeletionResult> {
   const { broker, user } = await loadBrokerWithUser(deps.db, input.brokerId);
   if (user.role !== "broker") throw conflict("This account isn't a broker.", "not_a_broker");
@@ -67,6 +69,7 @@ export async function deleteBrokerCompletely(
     await tx.delete(users).where(eq(users.id, user.id));
     const result = { stepsDeleted: stepIds.length, fileRecordsDeleted: fileRows.length, agreementsDeleted: documents.length, auditRowsDeleted: auditRows.length };
     await writeAudit(tx, { actorUserId: input.actorUserId, action: "broker.deleted", entityType: "broker", entityId: broker.id, after: result });
+    await input.afterDelete?.(tx);
     return result;
   });
 

@@ -2,15 +2,18 @@
  * File: apps/web/src/components/admin/accounts-panel.tsx
  * Purpose: The "Accounts" panel on the broker profile (3c, phase H2): the 365 corporate email (entered by hand for an
  * existing broker until a Google account is linked), each system's status (Not configured, Not set up, Pending, Created,
- * Failed, Suspended) with the account email or id and the last error in plain words, Retry per system, "Link existing
- * account", and the CRM phone (E.164) that admins enter later.
+ * Failed, Suspended) with the account email, id or AI bot number and the last error in plain words, Retry per system,
+ * "Link existing account", the CRM phone (E.164) that admins enter later, and the broker's personal phone, which is
+ * their identity on the AI bot (changing it moves their bot access to the new number).
  *
  * Functions:
- * - AccountsPanel({ brokerId, data, crmPhone, inactive }): renders the panel and runs its actions.
+ * - AccountsPanel({ brokerId, data, crmPhone, phone, inactive }): renders the panel and runs its actions.
  * - run(path, method, body, done): calls the API, shows the result and refreshes the page.
  * - saveEmail(event): saves the corporate email typed by hand.
  * - saveCrmPhone(event): saves (or clears) the CRM phone.
+ * - savePhone(event): saves the personal phone.
  * - SystemRow({ view, busy, onRetry }): one system's status, details, error and Retry button.
+ * - accountLine(view): the line under a system's name: its email, its AI bot number, its id, or why there is none.
  * - taskNote(view): "Next try at 3:12 PM" / "Tried 3 times" style detail for the last task.
  */
 "use client";
@@ -38,6 +41,12 @@ function taskNote(view: AccountSystemView): string | null {
   return null;
 }
 
+function accountLine(view: AccountSystemView): string {
+  if (view.email) return view.email;
+  if (view.accountId) return view.system === "ai_roster" ? `On the roster as ${formatPhone(view.accountId)}` : `ID ${view.accountId}`;
+  return view.status === "not_configured" ? "Add the API variables to turn this on." : view.system === "ai_roster" ? "Not on the roster yet" : "No account yet";
+}
+
 function SystemRow({ view, busy, onRetry }: { view: AccountSystemView; busy: boolean; onRetry: () => void }) {
   const note = taskNote(view);
   return (
@@ -46,7 +55,7 @@ function SystemRow({ view, busy, onRetry }: { view: AccountSystemView; busy: boo
         <div className="min-w-0">
           <p className="text-[17px] font-bold">{view.label}</p>
           <p className="truncate text-[15px] text-muted">
-            {view.email ?? (view.accountId ? `ID ${view.accountId}` : view.status === "not_configured" ? "Add the API variables to turn this on." : "No account yet")}
+            {accountLine(view)}
             {view.email && view.accountId ? <span className="sr-only"> · ID {view.accountId}</span> : null}
           </p>
         </div>
@@ -66,7 +75,19 @@ function SystemRow({ view, busy, onRetry }: { view: AccountSystemView; busy: boo
   );
 }
 
-export function AccountsPanel({ brokerId, data, crmPhone, inactive }: { brokerId: string; data: BrokerAccountsResponse; crmPhone: string | null; inactive: boolean }) {
+export function AccountsPanel({
+  brokerId,
+  data,
+  crmPhone,
+  phone,
+  inactive,
+}: {
+  brokerId: string;
+  data: BrokerAccountsResponse;
+  crmPhone: string | null;
+  phone: string | null;
+  inactive: boolean;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -96,6 +117,12 @@ export function AccountsPanel({ brokerId, data, crmPhone, inactive }: { brokerId
     event.preventDefault();
     const value = String(new FormData(event.currentTarget).get("crmPhone") ?? "").trim();
     void run(`/v1/admin/brokers/${brokerId}`, "PATCH", { crmPhone: value || null }, () => (value ? "CRM phone saved." : "CRM phone removed."));
+  }
+
+  function savePhone(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = String(new FormData(event.currentTarget).get("phone") ?? "").trim();
+    void run(`/v1/admin/brokers/${brokerId}`, "PATCH", { phone: value }, () => "Personal phone saved.");
   }
 
   return (
@@ -169,10 +196,37 @@ export function AccountsPanel({ brokerId, data, crmPhone, inactive }: { brokerId
             />
             <Button type="submit" variant="outline" disabled={busy} className="shrink-0">
               Save phone
+              <span className="sr-only"> (CRM)</span>
             </Button>
           </div>
           <p id="crm-phone-help" className="text-[15px] text-muted">
             {crmPhone ? `Now ${formatPhone(crmPhone)}. ` : ""}The number leads see in GoHighLevel. International form, starting with +.
+          </p>
+        </form>
+
+        <form onSubmit={savePhone} className="space-y-2">
+          <FieldLabel htmlFor="personal-phone">Personal phone</FieldLabel>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              id="personal-phone"
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              required
+              pattern="\+[1-9][0-9 ().\-]{7,20}"
+              placeholder="+1 561 555 0123"
+              defaultValue={phone ?? ""}
+              aria-describedby="personal-phone-help"
+              className={inputClasses()}
+            />
+            <Button type="submit" variant="outline" disabled={busy} className="shrink-0">
+              Save phone
+              <span className="sr-only"> (personal)</span>
+            </Button>
+          </div>
+          <p id="personal-phone-help" className="text-[15px] text-muted">
+            {phone ? `Now ${formatPhone(phone)}. ` : ""}Their own mobile. The AI bot knows them by this number, so changing it moves their bot access to the new one.
           </p>
         </form>
       </div>

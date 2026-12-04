@@ -1,19 +1,22 @@
 /**
  * File: apps/api/test/ai-roster.test.ts
- * Purpose: Unit tests for the 365 Yachts AI roster sync: it stays off unless AI_ROSTER_SYNC_ENABLED is exactly "true" with
- * the bot's URL and secret set, sends the right add and remove requests, treats "already on the roster" and "not on the
- * roster" as done, never throws when the bot fails, and records each outcome in audit_log (the removal row without name or phone).
+ * Purpose: Unit tests for the 365 Yachts AI roster client: it stays off unless AI_ROSTER_SYNC_ENABLED is exactly "true" with
+ * the bot's URL and secret set (and the provisioning config then shows "Not configured"), it sends the bot's exact
+ * requests (POST to add, DELETE to deactivate, PATCH active: true to restore, GET to test), treats "already on the roster"
+ * as done and a missing entry as "nothing there", and turns every other answer into a ProvisioningError that retries only
+ * when trying again can help.
  *
  * Functions:
  * - envWith(overrides): a parsed API config with the required variables plus the given ones.
- * - fakeDb(): a stand-in database that keeps the audit rows written to it.
- * - stubBot(status, body): replaces fetch with one that answers the bot's address with that status and body, and records every call.
+ * - stubBot(status, body): a fetch stand-in that answers with that status and body and records every call.
+ * - client(fetchImpl): a roster client for the test bot.
  */
-import type { Database } from "@bp/db";
-import type { FastifyBaseLogger } from "fastify";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { loadApiEnv } from "../src/env";
-import { addBrokerToAiRoster, removeBrokerFromAiRoster, rosterPhone, rosterTarget } from "../src/services/ai-roster";
+import { createAiRosterClient, readAiRosterConfig, rosterPhone, rosterTarget } from "../src/services/ai-roster";
+import { readIntegrationConfig } from "../src/services/provisioning/config";
+import { ProvisioningError } from "../src/services/provisioning/errors";
+import { createIntegrations, isConfigured } from "../src/services/provisioning/integrations";
 
 const BOT = "https://bot.example.com";
 const required = {
@@ -25,34 +28,26 @@ const required = {
 };
 const configured = { AI_ROSTER_API_URL: `${BOT}/`, AI_ROSTER_API_SECRET: "roster-secret" };
 const enabled = { ...configured, AI_ROSTER_SYNC_ENABLED: "true" };
-const log = { error: vi.fn() } as unknown as FastifyBaseLogger;
-const broker = { brokerId: "6f1c2c43-1a7f-4a52-9a3e-1d9b6c7e2f10", name: "Charlie Seitz", phone: "+16159483641", email: "charlie@365yachts.org", actorUserId: null };
+const entry = { phone: "16159483641", name: "Charlie Seitz", email: "charlie@365yachts.org" };
 
 function envWith(overrides: Record<string, string>) {
   return loadApiEnv({ ...required, ...overrides });
 }
 
-function fakeDb() {
-  const rows: { action: string; after: Record<string, unknown> }[] = [];
-  const db = { insert: () => ({ values: async (row: { action: string; after: Record<string, unknown> }) => void rows.push(row) }) } as unknown as Database;
-  return { db, rows };
-}
-
 function stubBot(status: number, body: unknown = {}) {
   const calls: { url: string; method: string; headers: Record<string, string>; body: unknown }[] = [];
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+  const fetchImpl = (async (url: string, init: RequestInit) => {
     calls.push({ url, method: init.method ?? "GET", headers: init.headers as Record<string, string>, body: init.body ? JSON.parse(String(init.body)) : null });
     return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  });
-  return calls;
+  }) as unknown as typeof fetch;
+  return { calls, fetchImpl };
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-});
+function client(fetchImpl: typeof fetch) {
+  return createAiRosterClient({ url: BOT, secret: "roster-secret" }, fetchImpl);
+}
 
-describe("rosterTarget", () => {
+describe("the roster gate", () => {
   it("is off unless the switch is exactly true and the bot's URL and secret are set", () => {
     expect(rosterTarget(envWith(configured))).toBeNull();
     for (const value of ["", "false", "TRUE", "1", "yes"]) {
@@ -63,25 +58,31 @@ describe("rosterTarget", () => {
     expect(rosterTarget(envWith(enabled))).toEqual({ url: BOT, secret: "roster-secret" });
   });
 
+  it("says why the sync is off, and the AI bot system is then not configured", () => {
+    expect(readAiRosterConfig(envWith(configured))).toEqual({ configured: false, problem: 'AI_ROSTER_SYNC_ENABLED is not "true".' });
+    expect(readAiRosterConfig(envWith({ ...enabled, AI_ROSTER_API_SECRET: "" }))).toEqual({ configured: false, problem: "Missing AI_ROSTER_API_SECRET." });
+    const off = createIntegrations(envWith(configured));
+    expect(off.aiRoster).toBeNull();
+    expect(isConfigured(off, "ai_roster")).toBe(false);
+    const on = createIntegrations(envWith(enabled));
+    expect(isConfigured(on, "ai_roster")).toBe(true);
+  });
+
+  it("is not switched on by provisioning dry-run mode", () => {
+    expect(readIntegrationConfig(envWith({ ...configured, PROVISIONING_MODE: "dry-run" })).ai_roster.configured).toBe(false);
+    expect(readIntegrationConfig(envWith({ ...enabled, PROVISIONING_MODE: "dry-run" })).ai_roster.configured).toBe(true);
+  });
+
   it("turns a phone into the roster's digits-only id", () => {
     expect(rosterPhone("+1 (615) 948-3641")).toBe("16159483641");
   });
 });
 
-describe("addBrokerToAiRoster", () => {
-  it("does nothing at all while the sync is off", async () => {
-    const calls = stubBot(201);
-    const { db, rows } = fakeDb();
-    await addBrokerToAiRoster({ env: envWith(configured), db }, log, broker);
-    expect(calls).toEqual([]);
-    expect(rows).toEqual([]);
-  });
-
-  it("adds the broker with the bearer secret and records it", async () => {
-    const calls = stubBot(201, { broker: {} });
-    const { db, rows } = fakeDb();
-    await addBrokerToAiRoster({ env: envWith(enabled), db }, log, broker);
-    expect(calls).toEqual([
+describe("the roster client", () => {
+  it("adds a broker with the bearer secret as role broker", async () => {
+    const bot = stubBot(201, { broker: {}, reactivated: false });
+    await expect(client(bot.fetchImpl).add(entry)).resolves.toEqual({ alreadyOnRoster: false, reactivated: false });
+    expect(bot.calls).toEqual([
       {
         url: `${BOT}/api/brokers`,
         method: "POST",
@@ -89,66 +90,55 @@ describe("addBrokerToAiRoster", () => {
         body: { phone: "16159483641", name: "Charlie Seitz", role: "broker", email: "charlie@365yachts.org" },
       },
     ]);
-    expect(rows).toEqual([expect.objectContaining({ action: "roster.added", after: { phone: "16159483641", status: 201 } })]);
   });
 
-  it("counts a broker already on the roster as done", async () => {
-    stubBot(409, { error: "This phone is already on the roster - use PATCH to edit it." });
-    const { db, rows } = fakeDb();
-    await addBrokerToAiRoster({ env: envWith(enabled), db }, log, broker);
-    expect(rows).toEqual([expect.objectContaining({ action: "roster.added", after: expect.objectContaining({ alreadyOnRoster: true }) })]);
-    expect(log.error).not.toHaveBeenCalled();
+  it("reports a re-added inactive entry as reactivated, and an active one as already on the roster", async () => {
+    await expect(client(stubBot(200, { broker: {}, reactivated: true }).fetchImpl).add(entry)).resolves.toEqual({ alreadyOnRoster: false, reactivated: true });
+    const already = stubBot(409, { error: "This phone is already on the roster - use PATCH to edit it." });
+    await expect(client(already.fetchImpl).add(entry)).resolves.toEqual({ alreadyOnRoster: true, reactivated: false });
   });
 
-  it("records a refusal or an unreachable bot without throwing", async () => {
-    stubBot(409, { error: '"Charlie Seitz" is already on the roster under 1999.' });
-    const { db, rows } = fakeDb();
-    await addBrokerToAiRoster({ env: envWith(enabled), db }, log, broker);
-    vi.stubGlobal("fetch", async () => {
+  it("fails without retrying when the bot refuses the entry, the secret or the input", async () => {
+    for (const [status, error] of [
+      [409, '"Charlie Seitz" is already on the roster under 1999.'],
+      [400, "role must be one of: leadership, broker, setter"],
+      [401, "Unauthorized"],
+    ] as const) {
+      const failure = await client(stubBot(status, { error }).fetchImpl).add(entry).catch((caught: unknown) => caught);
+      expect(failure).toBeInstanceOf(ProvisioningError);
+      expect(failure).toMatchObject({ system: "ai_roster", status, retryable: false });
+    }
+    await expect(client(stubBot(401, { error: "Unauthorized" }).fetchImpl).add(entry)).rejects.toThrow("ROSTER_API_SECRET");
+  });
+
+  it("retries when the bot is down, disabled, busy or unreachable", async () => {
+    for (const status of [500, 503, 429]) {
+      await expect(client(stubBot(status, { error: "Couldn't save to the database." }).fetchImpl).add(entry)).rejects.toMatchObject({ retryable: true, status });
+    }
+    const unreachable = (async () => {
       throw new Error("connect ECONNREFUSED");
-    });
-    await expect(addBrokerToAiRoster({ env: envWith(enabled), db }, log, broker)).resolves.toBeUndefined();
-    expect(rows.map((row) => [row.action, row.after.error])).toEqual([
-      ["roster.add_failed", '"Charlie Seitz" is already on the roster under 1999.'],
-      ["roster.add_failed", "connect ECONNREFUSED"],
-    ]);
-    expect(log.error).toHaveBeenCalledTimes(2);
+    }) as unknown as typeof fetch;
+    await expect(client(unreachable).deactivate("16159483641")).rejects.toMatchObject({ system: "ai_roster", retryable: true });
   });
 
-  it("skips a broker without a phone", async () => {
-    const calls = stubBot(201);
-    const { db, rows } = fakeDb();
-    await addBrokerToAiRoster({ env: envWith(enabled), db }, log, { ...broker, phone: null });
-    expect(calls).toEqual([]);
-    expect(rows).toEqual([]);
-  });
-});
-
-describe("removeBrokerFromAiRoster", () => {
-  it("deactivates the broker's entry and keeps no name or phone in the audit row", async () => {
-    const calls = stubBot(200, { broker: {} });
-    const { db, rows } = fakeDb();
-    await removeBrokerFromAiRoster({ env: envWith(enabled), db }, log, broker);
-    expect(calls).toEqual([expect.objectContaining({ url: `${BOT}/api/brokers/16159483641`, method: "DELETE", body: null })]);
-    expect(rows).toEqual([expect.objectContaining({ action: "roster.removed", after: { status: 200 } })]);
-    expect(JSON.stringify(rows)).not.toMatch(/Charlie|16159483641/);
+  it("deactivates with DELETE (never a real delete) and reports a missing entry", async () => {
+    const bot = stubBot(200, { broker: {} });
+    await expect(client(bot.fetchImpl).deactivate("16159483641")).resolves.toBe(true);
+    expect(bot.calls).toEqual([expect.objectContaining({ url: `${BOT}/api/brokers/16159483641`, method: "DELETE", body: null })]);
+    await expect(client(stubBot(200, { broker: {}, alreadyInactive: true }).fetchImpl).deactivate("16159483641")).resolves.toBe(true);
+    await expect(client(stubBot(404, { error: "No roster entry with that phone." }).fetchImpl).deactivate("16159483641")).resolves.toBe(false);
   });
 
-  it("counts a broker who isn't on the roster as done, and records other failures", async () => {
-    stubBot(404, { error: "No roster entry with that phone." });
-    const { db, rows } = fakeDb();
-    await removeBrokerFromAiRoster({ env: envWith(enabled), db }, log, broker);
-    stubBot(500, { error: "Couldn't save to the database." });
-    await removeBrokerFromAiRoster({ env: envWith(enabled), db }, log, broker);
-    expect(rows.map((row) => row.action)).toEqual(["roster.removed", "roster.remove_failed"]);
-    expect(rows[0]!.after).toMatchObject({ notOnRoster: true });
+  it("restores with PATCH active: true and reports a missing entry", async () => {
+    const bot = stubBot(200, { broker: {} });
+    await expect(client(bot.fetchImpl).reactivate("16159483641")).resolves.toBe(true);
+    expect(bot.calls).toEqual([expect.objectContaining({ url: `${BOT}/api/brokers/16159483641`, method: "PATCH", body: { active: true } })]);
+    await expect(client(stubBot(404, { error: "No roster entry with that phone." }).fetchImpl).reactivate("16159483641")).resolves.toBe(false);
   });
 
-  it("does nothing while the sync is off", async () => {
-    const calls = stubBot(200);
-    const { db, rows } = fakeDb();
-    await removeBrokerFromAiRoster({ env: envWith(configured), db }, log, broker);
-    expect(calls).toEqual([]);
-    expect(rows).toEqual([]);
+  it("tests the connection with one read", async () => {
+    const bot = stubBot(200, { brokers: [{}, {}, {}], rosterSource: "database" });
+    await expect(client(bot.fetchImpl).testConnection()).resolves.toBe("Connected. The roster has 3 active entries.");
+    expect(bot.calls).toEqual([expect.objectContaining({ url: `${BOT}/api/brokers`, method: "GET" })]);
   });
 });

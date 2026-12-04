@@ -16,7 +16,8 @@
     "provision:verify": "tsx scripts/provision-verify.ts",
     "release": "node dist/release.js",
     "match:backfill": "tsx scripts/persona-tags-backfill.ts",
-    "match:sample-leads": "tsx scripts/match-sample-leads.ts"
+    "match:sample-leads": "tsx scripts/match-sample-leads.ts",
+    "ai-roster:backfill": "tsx scripts/ai-roster-backfill.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.13.0",

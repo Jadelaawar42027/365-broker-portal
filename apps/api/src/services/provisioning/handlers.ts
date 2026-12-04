@@ -8,7 +8,10 @@
  * exists, the corporate email becomes the broker's portal login. Every change writes audit_log; passwords are generated
  * here, sent to the provider and forgotten, except that new Google users get GOOGLE_STARTING_PASSWORD when it is set
  * (the audit row then says startingPassword: true, never the password). In dry-run mode linking an address nobody
- * holds pretends it was found.
+ * holds pretends it was found. The AI bot roster is keyed by the broker's personal phone (digits only); brokers.ai_roster_phone
+ * records the number the portal last put on the roster, so after a phone change the next add or unsuspend deactivates the
+ * old number and adds the new one (the bot can't change an entry's phone). Suspend and remove only deactivate (the bot
+ * never deletes); unsuspend restores the entry with PATCH active: true, or adds it when the bot has none.
  *
  * Functions:
  * - DeferTask.constructor(message): signals that a task must wait for another one (it doesn't count as an attempt).
@@ -25,6 +28,15 @@
  * - ghlCreate(context, broker): finds or creates the broker's GHL user in the location.
  * - ghlLink(context, broker): stores the id of the existing GHL user with the broker's corporate email (a pretend one in dry-run).
  * - ghlSuspend(context, broker): never calls GHL (no deactivate endpoint, and GHL users are never deleted); audits that the GHL account must be handled manually.
+ * - rosterEmail(broker): the email to give the roster: the 365 email, else the real login email, else null.
+ * - currentRosterPhone(broker): the broker's personal phone as the roster id; fails (no retry) when they have none.
+ * - saveRosterPhone(db, broker, phone, action, extra): stores the phone now on the roster (or null) and audits provisioning.ai_roster.<action>.
+ * - retireOldRosterPhone(context, broker, phone): deactivates the number previously put on the roster when it differs from phone; returns the old number or null.
+ * - rosterAdd(context, broker): adds the broker to the roster (already active counts as done), after retiring an old number; skipped while inactive.
+ * - rosterSuspend(context, broker): deactivates every number the broker may have on the roster (the stored one and the current one).
+ * - rosterUnsuspend(context, broker): restores the broker's entry (PATCH active: true), adding it when the bot has none; skipped while inactive.
+ * - rosterRemove(context, task, broker): deactivates the task's phone (or the broker's) for a deleted broker; the audit row of a deleted broker keeps no phone.
+ * - runRosterTask(context, task): loads the broker (none for a removal after deletion) and dispatches an AI roster task.
  * - runTaskAction(context, task): dispatches a claimed task to the handler for its system and action.
  */
 import { brokers, provisioningTasks, users, type Database, type DbOrTx } from "@bp/db";
@@ -33,10 +45,12 @@ import {
   corporateLocalPart,
   generateTemporaryPassword,
   splitPersonName,
+  visibleEmail,
   type ProvisioningAction,
   type ProvisioningSystem,
 } from "@bp/shared";
 import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { rosterPhone } from "../ai-roster";
 import { writeAudit } from "../audit";
 import { ProvisioningError } from "./errors";
 import type { GoogleUser } from "./google";
@@ -64,6 +78,7 @@ export async function loadTaskBroker(db: DbOrTx, brokerId: string) {
       corporateEmail: brokers.corporateEmail,
       googleUserId: brokers.googleUserId,
       ghlUserId: brokers.ghlUserId,
+      aiRosterPhone: brokers.aiRosterPhone,
       name: users.name,
       loginEmail: users.email,
       phone: users.phone,
@@ -252,7 +267,101 @@ async function ghlSuspend(context: TaskContext, broker: TaskBroker): Promise<voi
   });
 }
 
-export async function runTaskAction(context: TaskContext, task: { brokerId: string; system: ProvisioningSystem; action: ProvisioningAction }): Promise<void> {
+function rosterEmail(broker: TaskBroker): string | null {
+  return broker.corporateEmail ?? visibleEmail(broker.loginEmail);
+}
+
+function currentRosterPhone(broker: TaskBroker): string {
+  const phone = broker.phone ? rosterPhone(broker.phone) : "";
+  if (!phone) throw new ProvisioningError("ai_roster", "AI bot: the broker has no personal phone. Add it on their profile, then Retry.");
+  return phone;
+}
+
+async function saveRosterPhone(db: Database, broker: TaskBroker, phone: string | null, action: string, extra: Record<string, unknown> = {}) {
+  await db.transaction(async (tx) => {
+    await tx.update(brokers).set({ aiRosterPhone: phone }).where(eq(brokers.id, broker.id));
+    await writeAudit(tx, {
+      actorUserId: null,
+      action: `provisioning.ai_roster.${action}`,
+      entityType: "broker",
+      entityId: broker.id,
+      before: { aiRosterPhone: broker.aiRosterPhone },
+      after: { aiRosterPhone: phone, ...extra },
+    });
+  });
+}
+
+async function retireOldRosterPhone(context: TaskContext, broker: TaskBroker, phone: string): Promise<string | null> {
+  if (!broker.aiRosterPhone || broker.aiRosterPhone === phone) return null;
+  await context.integrations.aiRoster!.deactivate(broker.aiRosterPhone);
+  return broker.aiRosterPhone;
+}
+
+async function rosterAdd(context: TaskContext, broker: TaskBroker): Promise<void> {
+  if (broker.status === "inactive") return;
+  const phone = currentRosterPhone(broker);
+  const retired = await retireOldRosterPhone(context, broker, phone);
+  const result = await context.integrations.aiRoster!.add({ phone, name: broker.name, email: rosterEmail(broker) });
+  await saveRosterPhone(context.db, broker, phone, "added", {
+    ...(result.alreadyOnRoster ? { alreadyOnRoster: true } : {}),
+    ...(result.reactivated ? { reactivated: true } : {}),
+    ...(retired ? { deactivatedOldPhone: retired } : {}),
+  });
+}
+
+async function rosterSuspend(context: TaskContext, broker: TaskBroker): Promise<void> {
+  const current = broker.phone ? rosterPhone(broker.phone) : null;
+  const phones = [...new Set([current, broker.aiRosterPhone].filter((phone): phone is string => Boolean(phone)))];
+  if (phones.length === 0) return;
+  let deactivated: string | null = null;
+  for (const phone of phones) {
+    if ((await context.integrations.aiRoster!.deactivate(phone)) && !deactivated) deactivated = phone;
+  }
+  await saveRosterPhone(context.db, broker, deactivated ?? broker.aiRosterPhone, "suspended", deactivated ? {} : { notOnRoster: true });
+}
+
+async function rosterUnsuspend(context: TaskContext, broker: TaskBroker): Promise<void> {
+  if (broker.status === "inactive") return;
+  const phone = currentRosterPhone(broker);
+  const retired = await retireOldRosterPhone(context, broker, phone);
+  const restored = await context.integrations.aiRoster!.reactivate(phone);
+  if (!restored) await context.integrations.aiRoster!.add({ phone, name: broker.name, email: rosterEmail(broker) });
+  await saveRosterPhone(context.db, broker, phone, "unsuspended", { ...(restored ? {} : { addedInstead: true }), ...(retired ? { deactivatedOldPhone: retired } : {}) });
+}
+
+async function rosterRemove(context: TaskContext, task: { id?: string; targetPhone?: string | null }, broker: TaskBroker | null): Promise<void> {
+  const phone = task.targetPhone ?? broker?.aiRosterPhone ?? (broker?.phone ? rosterPhone(broker.phone) : null);
+  if (!phone) return;
+  const found = await context.integrations.aiRoster!.deactivate(phone);
+  if (broker) {
+    await saveRosterPhone(context.db, broker, null, "removed", found ? {} : { notOnRoster: true });
+    return;
+  }
+  if (!task.id) return;
+  await writeAudit(context.db, {
+    actorUserId: null,
+    action: "provisioning.ai_roster.removed",
+    entityType: "provisioning_task",
+    entityId: task.id,
+    after: { brokerDeleted: true, ...(found ? {} : { notOnRoster: true }) },
+  });
+}
+
+type RunnableTask = { id?: string; brokerId: string | null; system: ProvisioningSystem; action: ProvisioningAction; targetPhone?: string | null };
+
+async function runRosterTask(context: TaskContext, task: RunnableTask): Promise<void> {
+  const broker = task.brokerId ? await loadTaskBroker(context.db, task.brokerId) : null;
+  if (task.action === "remove") return rosterRemove(context, task, broker);
+  if (!broker) throw new ProvisioningError("ai_roster", "AI bot: the broker no longer exists.");
+  if (task.action === "suspend") return rosterSuspend(context, broker);
+  if (task.action === "unsuspend") return rosterUnsuspend(context, broker);
+  if (task.action === "create") return rosterAdd(context, broker);
+  throw new ProvisioningError("ai_roster", `AI bot: "${task.action}" isn't something the roster can do.`);
+}
+
+export async function runTaskAction(context: TaskContext, task: RunnableTask): Promise<void> {
+  if (task.system === "ai_roster") return runRosterTask(context, task);
+  if (!task.brokerId || task.action === "remove") throw new ProvisioningError(task.system, "This task has no broker to act on.");
   const broker = await loadTaskBroker(context.db, task.brokerId);
   if (task.system === "google") {
     if (task.action === "create") return googleCreate(context, broker);

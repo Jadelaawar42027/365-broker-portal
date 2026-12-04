@@ -1,8 +1,8 @@
 /**
  * File: apps/api/src/routes/admin/accounts.ts
- * Purpose: Admin routes for a broker's provisioned accounts (phase H2): the Accounts panel on the profile (3c), Retry
- * for one system, "Link existing account" (looks the corporate email up in Google and GoHighLevel and stores the ids
- * instead of creating users), and entering a corporate email by hand for an existing broker. Mounted inside the admin
+ * Purpose: Admin routes for a broker's provisioned accounts (phase H2): the Accounts panel on the profile (3c, with the
+ * AI bot roster entry as a third system), Retry for one system (for the AI bot, "Set up" adds the broker to the roster),
+ * "Link existing account" (looks the corporate email up in Google and GoHighLevel and stores the ids instead of creating users), and entering a corporate email by hand for an existing broker. Mounted inside the admin
  * scope, so only owners and admins reach them. Every change writes audit_log; tasks run in the provisioning worker.
  *
  * Functions:
@@ -48,7 +48,7 @@ export function registerAdminBrokerAccountRoutes(app: FastifyInstance): void {
     {
       schema: {
         tags: ["admin"],
-        summary: "The broker's Google Workspace and GoHighLevel accounts: status, id, last error",
+        summary: "The broker's Google Workspace and GoHighLevel accounts and AI bot roster entry: status, id, last error",
         params: idParams,
         response: { 200: brokerAccountsResponseSchema, 404: errorResponseSchema },
       },

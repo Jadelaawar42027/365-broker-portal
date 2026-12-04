@@ -24,6 +24,7 @@
     "provision:verify": "pnpm --filter @bp/api provision:verify",
     "match:backfill": "pnpm --filter @bp/api match:backfill",
     "match:sample-leads": "pnpm --filter @bp/api match:sample-leads",
+    "ai-roster:backfill": "pnpm --filter @bp/api ai-roster:backfill",
     "start": "node scripts/start.mjs"
   },
   "devDependencies": {

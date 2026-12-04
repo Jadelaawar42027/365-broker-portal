@@ -7,7 +7,7 @@
  * GOOGLE_STARTING_PASSWORD, when set, is the first password every new 365 email gets (at least 8 characters).
  * The WhatsApp help contact defaults to the 365 Yachts AI; an empty SUPPORT_WHATSAPP_NUMBER hides the help buttons.
  * AI_ROSTER_SYNC_ENABLED is off unless it is exactly "true"; only then (and with AI_ROSTER_API_URL and AI_ROSTER_API_SECRET
- * set) are new and deleted brokers sent to the 365 Yachts AI's roster.
+ * set) does the provisioning queue keep the 365 Yachts AI's roster in step with each broker (the "AI bot" system).
  * Lead matching: ANTHROPIC_API_KEY turns on persona-tag extraction and Claude's background-fit judgement (MATCH_MODEL picks
  * the model), MATCH_API_KEY is the key the 365 Yachts AI sends to POST /api/match (unset turns the route off), and
  * HEALTH_SOURCE picks where broker health comes from: none (default), mock (fake scores, refused in production) or coach,

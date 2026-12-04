@@ -5,7 +5,8 @@
  * moves a broker from invited to onboarding, uses up the link and signs the user in.
  * A broker invited without an email (SPEC D29) gives their own email when accepting; it becomes their sign-in email.
  * Once Google Workspace has created the broker's 365 email (phase H2), the link shows it and the phone the admin entered,
- * both read-only, and the 365 email is the sign-in email.
+ * both read-only, and the 365 email is the sign-in email. When accepting gives a broker a different personal phone, the AI
+ * roster entry is queued to move to the new number (when AI_ROSTER_SYNC_ENABLED is "true").
  *
  * Functions:
  * - registerInviteRoutes(app): mounts GET /v1/invites/:token and POST /v1/invites/:token/accept.
@@ -27,6 +28,7 @@ import { z } from "zod";
 import { badRequest, conflict } from "../errors";
 import { consumeAccountToken, findUsableToken, setUserPassword } from "../services/account-tokens";
 import { writeAudit } from "../services/audit";
+import { enqueueRosterTask } from "../services/provisioning/tasks";
 import { firstName } from "../services/emails";
 
 const tokenParams = z.object({ token: z.string().min(10).max(200) });
@@ -85,6 +87,7 @@ export function registerInviteRoutes(app: FastifyInstance): void {
         const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, signInEmail));
         if (taken) throw conflict("Someone already uses this email. Try another, or ask us for help.", "email_taken");
       }
+      const phoneChanged = phone !== invite.phone;
       await db.transaction(async (tx) => {
         await consumeAccountToken(tx, invite.tokenId, now);
         await tx
@@ -102,8 +105,14 @@ export function registerInviteRoutes(app: FastifyInstance): void {
           action: "user.invite_accepted",
           entityType: "user",
           entityId: invite.userId,
-          ...(emailChanges ? { after: { email: signInEmail } } : {}),
+          ...(emailChanges || phoneChanged ? { after: { ...(emailChanges ? { email: signInEmail } : {}), ...(phoneChanged ? { phone } : {}) } } : {}),
         });
+        if (phoneChanged) {
+          const [broker] = await tx.select({ id: brokers.id, status: brokers.status }).from(brokers).where(eq(brokers.userId, invite.userId));
+          if (broker && broker.status !== "inactive") {
+            await enqueueRosterTask(tx, { brokerId: broker.id, action: "create", phone, integrations: app.deps.integrations, createdBy: invite.userId, now });
+          }
+        }
         if (started[0]) {
           await writeAudit(tx, {
             actorUserId: invite.userId,
@@ -115,6 +124,7 @@ export function registerInviteRoutes(app: FastifyInstance): void {
           });
         }
       });
+      if (phoneChanged) app.deps.wakeProvisioning();
       const signIn = await auth.api.signInEmail({
         body: { email: signInEmail, password: request.body.password },
         headers: fromNodeHeaders(request.headers),

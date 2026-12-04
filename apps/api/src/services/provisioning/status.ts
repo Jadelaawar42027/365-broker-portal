@@ -2,13 +2,14 @@
  * File: apps/api/src/services/provisioning/status.ts
  * Purpose: Works out what the Accounts panel (3c) and the brokers table icons (3b) show for each system: Not configured,
  * Not set up, Pending, Created, Failed or Suspended, from the broker's stored account id and their latest provisioning
- * task for that system.
+ * task for that system. For the AI bot the "account id" is the phone the portal put on the roster (shown as +digits).
  *
  * Functions:
  * - deriveAccountStatus(input): the status for one system from configured, the stored id and the latest task (a finished GHL suspend is manual_action, because the portal never deletes GHL users).
  * - latestTasks(db, brokerIds): the newest provisioning task per broker and system, keyed "brokerId:system".
- * - loadAccountViews(db, integrations, broker): the Accounts panel rows (status, id, email, plain-words error, Retry / Link availability).
- * - loadAccountSummaries(db, integrations, brokers): { google, ghl } status per broker id for the brokers table.
+ * - accountIdFor(system, broker): the stored Google id, GHL id or roster phone (+digits) of the broker for one system.
+ * - loadAccountViews(db, integrations, broker): the Accounts panel rows (status, id, email, plain-words error, Retry / Link availability; never Link for the AI bot).
+ * - loadAccountSummaries(db, integrations, brokers): { google, ghl, ai_roster } status per broker id for the brokers table.
  */
 import { provisioningTasks, type DbOrTx } from "@bp/db";
 import {
@@ -24,7 +25,13 @@ import { isConfigured, type Integrations } from "./integrations";
 
 type TaskRow = typeof provisioningTasks.$inferSelect;
 
-type AccountBroker = { id: string; corporateEmail: string | null; googleUserId: string | null; ghlUserId: string | null };
+type AccountBroker = { id: string; corporateEmail: string | null; googleUserId: string | null; ghlUserId: string | null; aiRosterPhone: string | null };
+
+function accountIdFor(system: ProvisioningSystem, broker: AccountBroker): string | null {
+  if (system === "google") return broker.googleUserId;
+  if (system === "ghl") return broker.ghlUserId;
+  return broker.aiRosterPhone ? `+${broker.aiRosterPhone}` : null;
+}
 
 export function deriveAccountStatus(input: { system: ProvisioningSystem; configured: boolean; accountId: string | null; latest: Pick<TaskRow, "action" | "status"> | null }): AccountStatus {
   const { latest } = input;
@@ -50,7 +57,7 @@ export async function loadAccountViews(db: DbOrTx, integrations: Integrations, b
   const latest = await latestTasks(db, [broker.id]);
   return PROVISIONING_SYSTEMS.map((system: ProvisioningSystem) => {
     const configured = isConfigured(integrations, system);
-    const accountId = system === "google" ? broker.googleUserId : broker.ghlUserId;
+    const accountId = accountIdFor(system, broker);
     const task = latest.get(`${broker.id}:${system}`) ?? null;
     const status = deriveAccountStatus({ system, configured, accountId, latest: task });
     return {
@@ -59,7 +66,7 @@ export async function loadAccountViews(db: DbOrTx, integrations: Integrations, b
       status,
       statusLabel: ACCOUNT_STATUS_LABELS[status],
       accountId,
-      email: accountId ? broker.corporateEmail : null,
+      email: accountId && system !== "ai_roster" ? broker.corporateEmail : null,
       error: status === "failed" || status === "pending" ? (task?.lastError ?? null) : null,
       lastTask: task
         ? {
@@ -71,7 +78,7 @@ export async function loadAccountViews(db: DbOrTx, integrations: Integrations, b
           }
         : null,
       canRetry: configured && (status === "failed" || status === "not_set_up"),
-      canLink: configured && status !== "pending" && Boolean(broker.corporateEmail),
+      canLink: system !== "ai_roster" && configured && status !== "pending" && Boolean(broker.corporateEmail),
     };
   });
 }
@@ -80,10 +87,11 @@ export async function loadAccountSummaries(db: DbOrTx, integrations: Integration
   const latest = await latestTasks(db, brokers.map((broker) => broker.id));
   const summaries = new Map<string, Record<ProvisioningSystem, AccountStatus>>();
   for (const broker of brokers) {
-    summaries.set(broker.id, {
-      google: deriveAccountStatus({ system: "google", configured: isConfigured(integrations, "google"), accountId: broker.googleUserId, latest: latest.get(`${broker.id}:google`) ?? null }),
-      ghl: deriveAccountStatus({ system: "ghl", configured: isConfigured(integrations, "ghl"), accountId: broker.ghlUserId, latest: latest.get(`${broker.id}:ghl`) ?? null }),
-    });
+    const statuses = PROVISIONING_SYSTEMS.map((system) => [
+      system,
+      deriveAccountStatus({ system, configured: isConfigured(integrations, system), accountId: accountIdFor(system, broker), latest: latest.get(`${broker.id}:${system}`) ?? null }),
+    ]);
+    summaries.set(broker.id, Object.fromEntries(statuses) as Record<ProvisioningSystem, AccountStatus>);
   }
   return summaries;
 }

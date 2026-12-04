@@ -1,9 +1,9 @@
 /**
  * File: apps/api/src/routes/admin/integrations.ts
- * Purpose: The admin Integrations panel on the overview (phase H2): whether Google Workspace and GoHighLevel are
- * configured (and if not, what's missing), how many tasks are open or failed, and "Test connection", which makes one
- * harmless read call (Google: look up GOOGLE_ADMIN_SUBJECT; GHL: read the location), or in dry-run mode just says
- * nothing is sent. Mounted in the admin scope.
+ * Purpose: The admin Integrations panel on the overview (phase H2): whether Google Workspace, GoHighLevel and the AI bot
+ * roster are configured (and if not, what's missing), how many tasks are open or failed, and "Test connection", which makes one
+ * harmless read call (Google: look up GOOGLE_ADMIN_SUBJECT; GHL: read the location; AI bot: list the roster), or in dry-run
+ * mode just says nothing is sent to Google or GHL. Mounted in the admin scope.
  *
  * Functions:
  * - registerAdminIntegrationRoutes(app): mounts GET /v1/admin/integrations and POST /v1/admin/integrations/:system/test.
@@ -28,7 +28,7 @@ export function registerAdminIntegrationRoutes(app: FastifyInstance): void {
 
   r.get(
     "/v1/admin/integrations",
-    { schema: { tags: ["admin"], summary: "Google Workspace and GoHighLevel: configured or not, open and failed tasks", response: { 200: integrationsResponseSchema } } },
+    { schema: { tags: ["admin"], summary: "Google Workspace, GoHighLevel and the AI bot roster: configured or not, open and failed tasks", response: { 200: integrationsResponseSchema } } },
     async () => {
       const { config } = app.deps.integrations;
       const counts = await app.deps.db
@@ -46,11 +46,12 @@ export function registerAdminIntegrationRoutes(app: FastifyInstance): void {
           let details: string | null = null;
           if (config.google.configured && system === "google") details = `@${config.google.domain}${config.google.orgUnit ? ` · org unit ${config.google.orgUnit}` : ""}`;
           if (config.ghl.configured && system === "ghl") details = `Location ${config.ghl.locationId}`;
+          if (config.ai_roster.configured && system === "ai_roster") details = new URL(config.ai_roster.url).host;
           return {
             system,
             label: PROVISIONING_SYSTEM_LABELS[system],
             configured: entry.configured,
-            dryRun: config.dryRun === true,
+            dryRun: config.dryRun === true && system !== "ai_roster",
             problem: entry.configured ? null : entry.problem,
             details,
             openTasks: count?.open ?? 0,
@@ -74,8 +75,9 @@ export function registerAdminIntegrationRoutes(app: FastifyInstance): void {
     async (request) => {
       const actor = currentActor(request);
       const { system } = request.params;
-      const client = system === "google" ? app.deps.integrations.google : app.deps.integrations.ghl;
-      const config = app.deps.integrations.config[system];
+      const { integrations } = app.deps;
+      const client = system === "google" ? integrations.google : system === "ghl" ? integrations.ghl : (integrations.aiRoster ?? null);
+      const config = integrations.config[system];
       if (!client) return { ok: false, message: `Not configured. ${config.configured ? "" : config.problem}`.trim() };
       let result: { ok: boolean; message: string };
       try {

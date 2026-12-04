@@ -8,7 +8,7 @@
  * - createFakeGoogle(domain): a fake GoogleClient plus its users, calls and failNext(count, error). Users have
  *   firstPasswordPending (true until a test sets it false), which stillOnFirstPassword reports without recording a call.
  * - createFakeGhl(): a fake GhlClient plus its users, calls and failNext(count, error).
- * - fakeIntegrations(google, ghl): an Integrations object with the given fakes (null = not configured).
+ * - fakeIntegrations(google, ghl): an Integrations object with the given fakes (null = not configured) and the AI roster off.
  * - maybeFail(state): throws the queued failure, if any, counting it down.
  */
 import { ProvisioningError } from "../../src/services/provisioning/errors";
@@ -145,8 +145,10 @@ export function fakeIntegrations(google: GoogleClient | null, ghl: GhlClient | n
       ghl: ghl
         ? { configured: true, agencyToken: "token", companyId: "company-1", locationId: ghl.locationId }
         : { configured: false, problem: "Missing GHL_AGENCY_TOKEN, GHL_COMPANY_ID, GHL_LOCATION_ID." },
+      ai_roster: { configured: false, problem: 'AI_ROSTER_SYNC_ENABLED is not "true".' },
     },
     google,
     ghl,
+    aiRoster: null,
   };
 }

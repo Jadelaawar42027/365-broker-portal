@@ -70,7 +70,7 @@ In the project, click **Create → GitHub Repo** twice and pick this repo both t
 | `GHL_LOCATION_ID` | the 365 Yachts sub-account id | GHL sub-account → Settings → Business Profile (Location ID) |
 | `PROVISIONING_WORKER` | `on` (default) | type `off` only to stop this service running provisioning tasks |
 | `PROVISIONING_MODE` | `live` (default) or `dry-run` | type `dry-run` to try onboarding without creating anything in Google or GHL (section 9) |
-| `AI_ROSTER_SYNC_ENABLED` | `false` (default) | type `true` only when real brokers are being added: each new broker is then added to the 365 Yachts AI roster (it texts them a welcome) and each deleted broker is deactivated there. Anything other than `true` keeps it off |
+| `AI_ROSTER_SYNC_ENABLED` | `false` (default) | type `true` only when real brokers are being added: the 365 Yachts AI roster then follows each broker through the provisioning queue (added when invited or added, deactivated when set inactive or deleted, restored when reactivated, moved when their personal phone changes; the bot texts new entries a welcome). Anything other than `true` keeps it off and nothing is queued |
 | `AI_ROSTER_API_URL` | the AI bot's public address, e.g. `https://<bot>.up.railway.app` | the AI bot's Railway service → Settings → Networking |
 | `AI_ROSTER_API_SECRET` | the bot's `ROSTER_API_SECRET` | copy it from the AI bot's Railway variables |
 | `MATCH_API_KEY` | a long random key (`openssl rand -hex 24`) | set the same value as the AI bot's `PORTAL_API_KEY`; unset turns `/api/match` off |
@@ -194,6 +194,15 @@ railway run --service api -- pnpm provision:verify
 ```
 
 **Existing brokers:** on each profile, type their 365 email under Accounts and click **Link existing account**; or put a `corporate_email` column (and optionally `crm_phone`) in `data/import/brokers.csv` and run `pnpm import:brokers -- --link` (with `GOOGLE_DOMAIN` set, an `email` on that domain counts as the corporate email). The api's worker looks each address up in both systems and stores the ids. It never creates users for a link.
+
+**AI bot roster:** set `AI_ROSTER_SYNC_ENABLED=true`, `AI_ROSTER_API_URL` and `AI_ROSTER_API_SECRET` (equal to the bot service's `ROSTER_API_SECRET`) on the api and redeploy. Overview → Integrations → **AI bot** → **Test connection** reads the roster once. Then bring the brokers added before the sync in line by running the backfill inside the api service, first as a dry run, then with `--apply`:
+
+```bash
+railway ssh --service api -- sh -c 'cd apps/api && node dist/ai-roster-backfill.js'
+railway ssh --service api -- sh -c 'cd apps/api && node dist/ai-roster-backfill.js --apply'
+```
+
+It queues an add for every broker who isn't inactive and has a personal phone, and a deactivation for every inactive one; brokers already in step are skipped, so running it again is harmless. The api's worker makes the calls within seconds; follow them on each broker's Accounts panel. `--apply` refuses to run while the sync is off.
 
 **Failures** show on the broker's Accounts panel in plain words (for example "Google: the service account isn't authorized. Check domain-wide delegation for the admin.directory.user scope."). Network trouble and rate limits retry after 30 s, 1, 2 and 4 minutes (5 attempts); bad credentials or refused input fail at once. Fix the cause, then click **Retry**.
 

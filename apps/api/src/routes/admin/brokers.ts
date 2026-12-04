@@ -14,14 +14,17 @@
  * matching in the background when the text changed), resending an invite, sending a reset link and reminders.
  * Setting a broker to inactive deletes their sessions at once (SPEC D9), ends their open invite link, cancels open account set-up and queues suspending
  * their Google account and deactivating their GHL user; reactivating queues unsuspending them (phase H2). The CRM phone
- * is edited here too. The list carries each broker's account status for the icons on 3b. Every change writes audit_log.
- * When AI_ROSTER_SYNC_ENABLED is "true", a new broker (invited or added as existing) is added to the 365 Yachts AI roster and
- * a deleted broker is deactivated there (services/ai-roster.ts); otherwise the bot is never called.
+ * and the personal phone are edited here too. The list carries each broker's account status for the icons on 3b. Every change writes audit_log.
+ * When AI_ROSTER_SYNC_ENABLED is "true", the 365 Yachts AI roster follows the broker through the provisioning queue (system
+ * "AI bot"): a new broker (invited or added as existing) is queued for adding at once, setting them inactive queues
+ * deactivating their entry and reactivating queues restoring it, a changed personal phone queues re-adding them under the
+ * new number (the old one is deactivated first), and a deleted broker's number is queued for deactivation; otherwise nothing is queued.
  *
  * Functions:
  * - registerAdminBrokerRoutes(app): mounts the /v1/admin/brokers routes.
- * - pickChanges(before, body): returns only the fields whose value actually changes.
+ * - pickChanges(before, body): returns only the broker-table fields whose value actually changes (the personal phone is on users and handled apart).
  * - accountSystems(broker): the systems (Google, GHL) where the broker has an account to suspend or unsuspend.
+ * - mergeQueued(first, second): one { queued, skipped } summary from two queuing results (account systems, then the AI roster).
  * - toHistoryEntry(row): shapes a commission_history row for the profile.
  */
 import { randomBytes } from "node:crypto";
@@ -62,7 +65,7 @@ import { z } from "zod";
 import { badRequest, conflict, forbidden } from "../../errors";
 import { currentActor } from "../../plugins/auth-guard";
 import { hasPasswordLogin, issueAccountToken, issueBrokerInviteToken, revokeOpenTokens } from "../../services/account-tokens";
-import { addBrokerToAiRoster, removeBrokerFromAiRoster } from "../../services/ai-roster";
+import { rosterPhone } from "../../services/ai-roster";
 import { writeAudit } from "../../services/audit";
 import { deleteBrokerCompletely } from "../../services/broker-deletion";
 import { refreshPersonaTags } from "../../services/persona-tags";
@@ -71,7 +74,7 @@ import { countBrokersByStatus, listBrokerMetrics, loadBrokerWithUser, toBrokerLi
 import { inviteEmail, passwordResetEmail, reminderEmail, resignNeededEmail } from "../../services/emails";
 import { sendSafely } from "../../services/mailer";
 import { loadAccountSummaries } from "../../services/provisioning/status";
-import { cancelOpenTasks, enqueueForSystems } from "../../services/provisioning/tasks";
+import { cancelOpenTasks, enqueueForSystems, enqueueRosterTask } from "../../services/provisioning/tasks";
 import { loadBrokerSteps, loadFiles, toFileView, toIso } from "../../services/steps";
 import { supportContact, todayFor, webLink } from "../../services/support";
 
@@ -90,6 +93,8 @@ function toHistoryEntry(row: Awaited<ReturnType<typeof commissionHistoryFor>>[nu
   };
 }
 
+type QueueResult = Awaited<ReturnType<typeof enqueueForSystems>>;
+
 function accountSystems(broker: { googleUserId: string | null; ghlUserId: string | null }): ProvisioningSystem[] {
   const systems: ProvisioningSystem[] = [];
   if (broker.googleUserId) systems.push("google");
@@ -97,9 +102,14 @@ function accountSystems(broker: { googleUserId: string | null; ghlUserId: string
   return systems;
 }
 
+function mergeQueued(first: QueueResult, second: QueueResult): QueueResult {
+  return { queued: [...first.queued, ...second.queued], skipped: [...first.skipped, ...second.skipped] };
+}
+
 function pickChanges(before: Record<string, unknown>, body: UpdateBrokerRequest) {
   const changes: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body)) {
+    if (key === "phone") continue;
     if (value !== undefined && before[key] !== value) changes[key] = value;
   }
   return changes;
@@ -122,7 +132,7 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
       const rows = await listBrokerMetrics(app.deps.db, request.query);
       const training = await app.deps.db.select().from(brokerTrainingMetrics);
       const accountRows = await app.deps.db
-        .select({ id: brokers.id, corporateEmail: brokers.corporateEmail, googleUserId: brokers.googleUserId, ghlUserId: brokers.ghlUserId })
+        .select({ id: brokers.id, corporateEmail: brokers.corporateEmail, googleUserId: brokers.googleUserId, ghlUserId: brokers.ghlUserId, aiRosterPhone: brokers.aiRosterPhone })
         .from(brokers);
       const summaries = await loadAccountSummaries(app.deps.db, app.deps.integrations, accountRows);
       return {
@@ -188,10 +198,10 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
           },
         });
         await enqueueForSystems(tx, { brokerId: created.brokerId, action: "create", integrations: app.deps.integrations, createdBy: actor.userId, now });
+        await enqueueRosterTask(tx, { brokerId: created.brokerId, action: "create", phone: request.body.phone, integrations: app.deps.integrations, createdBy: actor.userId, now });
         return { brokerId: created.brokerId, token: issued };
       });
       app.deps.wakeProvisioning();
-      await addBrokerToAiRoster(app.deps, request.log, { brokerId, name: request.body.name, phone: request.body.phone, email: request.body.email ?? null, actorUserId: actor.userId });
       const inviteUrl = inviteUrlFor(env, token);
       if (request.body.email) {
         await sendSafely(mailer, request.log, [{ to: request.body.email, ...inviteEmail({ name: request.body.name, link: inviteUrl, support: supportContact(env) }) }]);
@@ -283,11 +293,11 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
         } else if (!onboarded) {
           await enqueueForSystems(tx, { brokerId: created.brokerId, action: "create", integrations: app.deps.integrations, createdBy: actor.userId, now });
         }
+        await enqueueRosterTask(tx, { brokerId: created.brokerId, action: "create", phone: body.phone, integrations: app.deps.integrations, createdBy: actor.userId, now });
         const issued = await issueBrokerInviteToken(tx, { userId: created.userId, createdBy: actor.userId, now, secret: env.BETTER_AUTH_SECRET });
         return { brokerId: created.brokerId, token: issued };
       });
       app.deps.wakeProvisioning();
-      await addBrokerToAiRoster(app.deps, request.log, { brokerId, name: body.name, phone: body.phone, email: corporateEmail ?? body.email ?? null, actorUserId: actor.userId });
       return reply.status(201).send({ brokerId, inviteUrl: inviteUrlFor(env, token), phone: body.phone });
     },
   );
@@ -389,7 +399,7 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
     {
       schema: {
         tags: ["admin"],
-        summary: "Change level, status, joining or leaving date",
+        summary: "Change level, status, joining or leaving date, CRM phone or personal phone",
         params: idParams,
         body: updateBrokerRequestSchema,
         response: { 200: okResponseSchema, 400: errorResponseSchema, 404: errorResponseSchema },
@@ -398,9 +408,10 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
     async (request) => {
       const actor = currentActor(request);
       const { db } = app.deps;
-      const { broker } = await loadBrokerWithUser(db, request.params.id);
+      const { broker, user } = await loadBrokerWithUser(db, request.params.id);
       const changes = pickChanges(broker, request.body);
-      if (Object.keys(changes).length === 0) return { ok: true as const };
+      const newPhone = request.body.phone !== undefined && request.body.phone !== user.phone ? request.body.phone : null;
+      if (Object.keys(changes).length === 0 && !newPhone) return { ok: true as const };
       const joinedAt = (changes.joinedAt as string | undefined) ?? broker.joinedAt;
       const leftAt = changes.leftAt === undefined ? broker.leftAt : (changes.leftAt as string | null);
       if (leftAt && leftAt < joinedAt) throw badRequest("The leaving date can't be before the joining date.", "invalid_dates");
@@ -408,27 +419,42 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
         throw badRequest("The joining date can't be after the onboarding date.", "invalid_dates");
       }
       await db.transaction(async (tx) => {
-        await tx.update(brokers).set(changes).where(eq(brokers.id, broker.id));
+        const now = app.deps.now();
+        if (Object.keys(changes).length > 0) await tx.update(brokers).set(changes).where(eq(brokers.id, broker.id));
+        if (newPhone) await tx.update(users).set({ phone: newPhone }).where(eq(users.id, user.id));
+        const phone = newPhone ?? user.phone;
+        const rosterOnFile = broker.aiRosterPhone ?? (user.phone ? rosterPhone(user.phone) : null);
         let sessionsRevoked = 0;
         let provisioning: Awaited<ReturnType<typeof enqueueForSystems>> | null = null;
         if (changes.status === "inactive") {
           const revoked = await tx.delete(sessions).where(eq(sessions.userId, broker.userId)).returning({ id: sessions.id });
           sessionsRevoked = revoked.length;
-          await revokeOpenTokens(tx, broker.userId, "invite", app.deps.now());
+          await revokeOpenTokens(tx, broker.userId, "invite", now);
           await cancelOpenTasks(tx, { brokerId: broker.id, actions: ["create", "link", "unsuspend"], reason: "Cancelled: the broker was set to inactive." });
-          provisioning = await enqueueForSystems(tx, { brokerId: broker.id, action: "suspend", integrations: app.deps.integrations, createdBy: actor.userId, now: app.deps.now(), systems: accountSystems(broker) });
+          provisioning = await enqueueForSystems(tx, { brokerId: broker.id, action: "suspend", integrations: app.deps.integrations, createdBy: actor.userId, now, systems: accountSystems(broker) });
+          provisioning = mergeQueued(provisioning, await enqueueRosterTask(tx, { brokerId: broker.id, action: "suspend", phone: rosterOnFile, integrations: app.deps.integrations, createdBy: actor.userId, now }));
         } else if (changes.status && broker.status === "inactive") {
           await cancelOpenTasks(tx, { brokerId: broker.id, actions: ["suspend"], reason: "Cancelled: the broker was reactivated." });
-          provisioning = await enqueueForSystems(tx, { brokerId: broker.id, action: "unsuspend", integrations: app.deps.integrations, createdBy: actor.userId, now: app.deps.now(), systems: accountSystems(broker) });
+          provisioning = await enqueueForSystems(tx, { brokerId: broker.id, action: "unsuspend", integrations: app.deps.integrations, createdBy: actor.userId, now, systems: accountSystems(broker) });
+          provisioning = mergeQueued(provisioning, await enqueueRosterTask(tx, { brokerId: broker.id, action: "unsuspend", phone, integrations: app.deps.integrations, createdBy: actor.userId, now }));
+        } else if (newPhone && (changes.status ?? broker.status) !== "inactive") {
+          provisioning = await enqueueRosterTask(tx, { brokerId: broker.id, action: "create", phone: newPhone, integrations: app.deps.integrations, createdBy: actor.userId, now });
         }
-        const before = Object.fromEntries(Object.keys(changes).map((key) => [key, broker[key as keyof typeof broker]]));
+        const before: Record<string, unknown> = Object.fromEntries(Object.keys(changes).map((key) => [key, broker[key as keyof typeof broker]]));
+        const after: Record<string, unknown> = { ...changes };
+        if (newPhone) {
+          before.phone = user.phone;
+          after.phone = newPhone;
+        }
+        if (changes.status === "inactive") after.sessionsRevoked = sessionsRevoked;
+        if (provisioning) after.provisioning = provisioning;
         await writeAudit(tx, {
           actorUserId: actor.userId,
           action: changes.status ? "broker.status_changed" : "broker.updated",
           entityType: "broker",
           entityId: broker.id,
           before,
-          after: changes.status === "inactive" ? { ...changes, sessionsRevoked, provisioning } : provisioning ? { ...changes, provisioning } : changes,
+          after,
         });
       });
       app.deps.wakeProvisioning();
@@ -527,12 +553,19 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
     async (request) => {
       const actor = currentActor(request);
       if (!canManageAdmins(actor.role)) throw forbidden("Only the owner can delete a broker.");
-      const { user } = await loadBrokerWithUser(app.deps.db, request.params.id);
+      const { broker, user } = await loadBrokerWithUser(app.deps.db, request.params.id);
+      const phoneOnRoster = broker.aiRosterPhone ?? (user.phone ? rosterPhone(user.phone) : null);
       const result = await deleteBrokerCompletely(
         { db: app.deps.db, storage: app.deps.storage, log: request.log },
-        { brokerId: request.params.id, confirmName: request.body.confirmName, actorUserId: actor.userId },
+        {
+          brokerId: request.params.id,
+          confirmName: request.body.confirmName,
+          actorUserId: actor.userId,
+          afterDelete: (tx) =>
+            enqueueRosterTask(tx, { brokerId: null, action: "remove", phone: phoneOnRoster, integrations: app.deps.integrations, createdBy: actor.userId, now: app.deps.now() }),
+        },
       );
-      await removeBrokerFromAiRoster(app.deps, request.log, { brokerId: request.params.id, name: user.name, phone: user.phone, actorUserId: actor.userId });
+      app.deps.wakeProvisioning();
       return { ok: true as const, ...result };
     },
   );

@@ -296,7 +296,7 @@ export const brokerListRowSchema = z.object({
   lastActivityAt: nullableTimestamp,
   crmPhone: z.string().nullable(),
   corporateEmail: z.string().nullable().optional(),
-  accounts: z.object({ google: z.enum(ACCOUNT_STATUSES), ghl: z.enum(ACCOUNT_STATUSES) }).optional(),
+  accounts: z.object({ google: z.enum(ACCOUNT_STATUSES), ghl: z.enum(ACCOUNT_STATUSES), ai_roster: z.enum(ACCOUNT_STATUSES) }).optional(),
   training: z
     .object({ chaptersPassed: z.number().int(), chaptersTotal: z.number().int(), avgBestScore: z.number().int().nullable() })
     .optional(),
@@ -455,6 +455,7 @@ export const updateBrokerRequestSchema = z
     joinedAt: isoDateSchema.optional(),
     leftAt: isoDateSchema.nullable().optional(),
     crmPhone: e164PhoneSchema.nullable().optional().describe("The broker's CRM phone (E.164), entered by an admin"),
+    phone: e164PhoneSchema.optional().describe("The broker's personal mobile (E.164): their identity on the 365 Yachts AI roster"),
   })
   .refine((body) => Object.keys(body).length > 0, { message: "Send at least one field to change." });
 export type UpdateBrokerRequest = z.infer<typeof updateBrokerRequestSchema>;
