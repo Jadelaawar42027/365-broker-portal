@@ -9,6 +9,8 @@ import {
   BROKER_LEVELS,
   BROKER_STATUSES,
   PROVISIONING_ACTIONS,
+  CHECKIN_KINDS,
+  CHECKIN_SENTIMENTS,
   PROVISIONING_SYSTEMS,
   PROVISIONING_TASK_STATUSES,
   STEP_KINDS,
@@ -29,3 +31,5 @@ export const tokenPurposeEnum = pgEnum("token_purpose", TOKEN_PURPOSES);
 export const provisioningSystemEnum = pgEnum("provisioning_system", PROVISIONING_SYSTEMS);
 export const provisioningActionEnum = pgEnum("provisioning_action", PROVISIONING_ACTIONS);
 export const provisioningTaskStatusEnum = pgEnum("provisioning_task_status", PROVISIONING_TASK_STATUSES);
+export const checkinKindEnum = pgEnum("checkin_kind", CHECKIN_KINDS);
+export const checkinSentimentEnum = pgEnum("checkin_sentiment", CHECKIN_SENTIMENTS);

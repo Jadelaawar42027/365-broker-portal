@@ -29,6 +29,7 @@
  * - ghlLink(context, broker): stores the id of the existing GHL user with the broker's corporate email (a pretend one in dry-run).
  * - ghlSuspend(context, broker): never calls GHL (no deactivate endpoint, and GHL users are never deleted); audits that the GHL account must be handled manually.
  * - rosterEmail(broker): the email to give the roster: the 365 email, else the real login email, else null.
+ * - rosterEntry(context, broker, phone): the roster POST body for the broker: phone, name, email, addedAt (their joining date) and portalBrokerId.
  * - currentRosterPhone(broker): the broker's personal phone as the roster id; fails (no retry) when they have none.
  * - saveRosterPhone(db, broker, phone, action, extra): stores the phone now on the roster (or null) and audits provisioning.ai_roster.<action>.
  * - retireOldRosterPhone(context, broker, phone): deactivates the number previously put on the roster when it differs from phone; returns the old number or null.
@@ -50,7 +51,7 @@ import {
   type ProvisioningSystem,
 } from "@bp/shared";
 import { and, eq, inArray, ne, or } from "drizzle-orm";
-import { rosterPhone } from "../ai-roster";
+import { rosterAddedAt, rosterPhone, type RosterEntry } from "../ai-roster";
 import { writeAudit } from "../audit";
 import { ProvisioningError } from "./errors";
 import type { GoogleUser } from "./google";
@@ -75,6 +76,7 @@ export async function loadTaskBroker(db: DbOrTx, brokerId: string) {
       id: brokers.id,
       userId: brokers.userId,
       status: brokers.status,
+      joinedAt: brokers.joinedAt,
       corporateEmail: brokers.corporateEmail,
       googleUserId: brokers.googleUserId,
       ghlUserId: brokers.ghlUserId,
@@ -297,11 +299,15 @@ async function retireOldRosterPhone(context: TaskContext, broker: TaskBroker, ph
   return broker.aiRosterPhone;
 }
 
+function rosterEntry(context: TaskContext, broker: TaskBroker, phone: string): RosterEntry {
+  return { phone, name: broker.name, email: rosterEmail(broker), addedAt: rosterAddedAt(broker.joinedAt, context.now()), portalBrokerId: broker.id };
+}
+
 async function rosterAdd(context: TaskContext, broker: TaskBroker): Promise<void> {
   if (broker.status === "inactive") return;
   const phone = currentRosterPhone(broker);
   const retired = await retireOldRosterPhone(context, broker, phone);
-  const result = await context.integrations.aiRoster!.add({ phone, name: broker.name, email: rosterEmail(broker) });
+  const result = await context.integrations.aiRoster!.add(rosterEntry(context, broker, phone));
   await saveRosterPhone(context.db, broker, phone, "added", {
     ...(result.alreadyOnRoster ? { alreadyOnRoster: true } : {}),
     ...(result.reactivated ? { reactivated: true } : {}),
@@ -325,7 +331,7 @@ async function rosterUnsuspend(context: TaskContext, broker: TaskBroker): Promis
   const phone = currentRosterPhone(broker);
   const retired = await retireOldRosterPhone(context, broker, phone);
   const restored = await context.integrations.aiRoster!.reactivate(phone);
-  if (!restored) await context.integrations.aiRoster!.add({ phone, name: broker.name, email: rosterEmail(broker) });
+  if (!restored) await context.integrations.aiRoster!.add(rosterEntry(context, broker, phone));
   await saveRosterPhone(context.db, broker, phone, "unsuspended", { ...(restored ? {} : { addedInstead: true }), ...(retired ? { deactivatedOldPhone: retired } : {}) });
 }
 

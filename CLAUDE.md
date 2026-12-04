@@ -10,6 +10,9 @@ Read these before doing anything:
 - `docs/ARCHITECTURE.md` - the long-term architecture (the MVP is a subset of it)
 - `docs/mockups/` - screenshots of every screen; the UI must match them
 - `docs/manual/` - the 365 Broker Onboarding Manual (source of the onboarding steps)
+- `REPO_MANUAL.md` - the handover manual: every system, endpoint, table, env var and operation in this repo
+
+Keep REPO_MANUAL.md up to date: any change to a system, endpoint, table, env var or schedule must update the matching chapter in the same commit.
 
 ## Stack (MVP)
 

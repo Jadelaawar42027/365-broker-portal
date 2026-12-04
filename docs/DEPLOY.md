@@ -74,6 +74,8 @@ In the project, click **Create → GitHub Repo** twice and pick this repo both t
 | `AI_ROSTER_API_URL` | the AI bot's public address, e.g. `https://<bot>.up.railway.app` | the AI bot's Railway service → Settings → Networking |
 | `AI_ROSTER_API_SECRET` | the bot's `ROSTER_API_SECRET` | copy it from the AI bot's Railway variables |
 | `MATCH_API_KEY` | a long random key (`openssl rand -hex 24`) | set the same value as the AI bot's `PORTAL_API_KEY`; unset turns `/api/match` off |
+| `PORTAL_BOT_API_SECRET` | a long random key (`openssl rand -hex 24`) | set the same value as the AI bot's `PORTAL_BOT_API_SECRET`; unset turns `/v1/bot` off (503) and the AI agent step keeps its confirm box |
+| `AI_AGENT_SMS_NUMBER` | the AI's SMS number in E.164, e.g. `+19547381542` | the AI agent step's "Text the 365 Yachts AI" button; unset hides it (WhatsApp is used instead while `SUPPORT_WHATSAPP_NUMBER` is set) |
 | `ANTHROPIC_API_KEY` | an Anthropic API key | console.anthropic.com → API keys; extracts persona tags and judges background fit |
 | `MATCH_MODEL` | leave unset (`claude-opus-5-5`) | only to try another Claude model for matching |
 | `HEALTH_SOURCE` | `none` (default) | `coach` once coach-api's weekly snapshot is live (README, "Lead-to-broker matching"); never `mock` in production (the api refuses to start) |

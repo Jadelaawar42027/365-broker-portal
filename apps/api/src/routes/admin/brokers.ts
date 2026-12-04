@@ -19,6 +19,8 @@
  * "AI bot"): a new broker (invited or added as existing) is queued for adding at once, setting them inactive queues
  * deactivating their entry and reactivating queues restoring it, a changed personal phone queues re-adding them under the
  * new number (the old one is deactivated first), and a deleted broker's number is queued for deactivation; otherwise nothing is queued.
+ * The profile also carries the 365 Yachts AI's check-ins (welcome nudge, day 3/30/60/90) and each list row a checkinAlert
+ * flag when the latest check-in was negative or escalated.
  *
  * Functions:
  * - registerAdminBrokerRoutes(app): mounts the /v1/admin/brokers routes.
@@ -68,6 +70,7 @@ import { hasPasswordLogin, issueAccountToken, issueBrokerInviteToken, revokeOpen
 import { rosterPhone } from "../../services/ai-roster";
 import { writeAudit } from "../../services/audit";
 import { deleteBrokerCompletely } from "../../services/broker-deletion";
+import { loadCheckinAlerts, loadCheckins } from "../../services/checkins";
 import { refreshPersonaTags } from "../../services/persona-tags";
 import { ensureBrokerInviteUrl, inviteUrl as inviteUrlFor, replaceBrokerInviteUrl } from "../../services/invite-links";
 import { countBrokersByStatus, listBrokerMetrics, loadBrokerWithUser, toBrokerListRow } from "../../services/brokers";
@@ -135,6 +138,7 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
         .select({ id: brokers.id, corporateEmail: brokers.corporateEmail, googleUserId: brokers.googleUserId, ghlUserId: brokers.ghlUserId, aiRosterPhone: brokers.aiRosterPhone })
         .from(brokers);
       const summaries = await loadAccountSummaries(app.deps.db, app.deps.integrations, accountRows);
+      const checkinAlerts = await loadCheckinAlerts(app.deps.db);
       return {
         counts: await countBrokersByStatus(app.deps.db),
         brokers: rows.map((row) => {
@@ -143,6 +147,7 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
             ...toBrokerListRow(row),
             corporateEmail: accountRows.find((entry) => entry.id === row.brokerId)?.corporateEmail ?? null,
             accounts: summaries.get(row.brokerId),
+            checkinAlert: checkinAlerts.has(row.brokerId),
             training: metrics ? { chaptersPassed: metrics.chaptersPassed, chaptersTotal: metrics.chaptersTotal, avgBestScore: metrics.avgBestScore } : undefined,
           };
         }),
@@ -307,7 +312,7 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
     {
       schema: {
         tags: ["admin"],
-        summary: "A broker's profile: details, metrics, persona and every step with all file versions",
+        summary: "A broker's profile: details, metrics, persona, every step with all file versions and the 365 Yachts AI's check-ins",
         params: idParams,
         response: { 200: brokerProfileResponseSchema, 404: errorResponseSchema },
       },
@@ -390,6 +395,7 @@ export function registerAdminBrokerRoutes(app: FastifyInstance): void {
           };
         }),
         commissionHistory: history.map(toHistoryEntry),
+        checkins: await loadCheckins(db, broker.id),
       };
     },
   );

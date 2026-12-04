@@ -19,6 +19,7 @@ import {
 } from "./constants";
 import { commissionPctSchema } from "./commission";
 import { ACCOUNT_STATUSES } from "./provisioning";
+import { checkinRecordSchema } from "./checkins";
 import { e164PhoneSchema, mobilePhoneSchema } from "./contact";
 import { guidanceViewSchema } from "./guidance";
 import { emailSchema, isoDateSchema, passwordSchema, stepConfigSchema } from "./schemas";
@@ -39,6 +40,11 @@ export const okResponseSchema = z.object({ ok: z.literal(true) });
 export const supportContactSchema = z.object({
   name: z.string(),
   whatsappNumber: z.string().nullable(),
+});
+
+export const aiAgentContactSchema = z.object({
+  smsNumber: z.string().nullable().describe("AI_AGENT_SMS_NUMBER (E.164): the number the AI agent step texts; null hides the SMS button"),
+  autoCompletes: z.boolean().describe("True when the 365 Yachts AI can tick the AI agent step off (PORTAL_BOT_API_SECRET is set)"),
 });
 
 export const meResponseSchema = z.object({
@@ -62,6 +68,7 @@ export const meResponseSchema = z.object({
     })
     .nullable(),
   support: supportContactSchema,
+  aiAgent: aiAgentContactSchema,
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;
 
@@ -297,6 +304,7 @@ export const brokerListRowSchema = z.object({
   crmPhone: z.string().nullable(),
   corporateEmail: z.string().nullable().optional(),
   accounts: z.object({ google: z.enum(ACCOUNT_STATUSES), ghl: z.enum(ACCOUNT_STATUSES), ai_roster: z.enum(ACCOUNT_STATUSES) }).optional(),
+  checkinAlert: z.boolean().optional().describe("True when the broker's latest 365 Yachts AI check-in reply was negative or was escalated"),
   training: z
     .object({ chaptersPassed: z.number().int(), chaptersTotal: z.number().int(), avgBestScore: z.number().int().nullable() })
     .optional(),
@@ -445,6 +453,7 @@ export const brokerProfileResponseSchema = z.object({
   }),
   steps: z.array(adminStepRowSchema),
   commissionHistory: z.array(commissionHistoryEntrySchema),
+  checkins: z.array(checkinRecordSchema).describe("What the 365 Yachts AI reported for each check-in it sent (admin only)"),
 });
 export type BrokerProfileResponse = z.infer<typeof brokerProfileResponseSchema>;
 

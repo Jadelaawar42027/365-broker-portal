@@ -114,6 +114,20 @@ The bot texts new roster entries a welcome message, so this is **off** unless th
 
 To bring brokers who were added before the sync in line, run `pnpm ai-roster:backfill` (it only lists what it would do), then `pnpm ai-roster:backfill -- --apply`: it queues an add for every broker who isn't inactive and has a personal phone, and a deactivation for every inactive one, and skips brokers already in step, so it is safe to run again. In production run it inside the api service (see [docs/DEPLOY.md](docs/DEPLOY.md)).
 
+### The bot API (/v1/bot) and check-ins
+
+The 365 Yachts AI also calls the portal back, under `/v1/bot` with `Authorization: Bearer <PORTAL_BOT_API_SECRET>` (the same value as the bot's `PORTAL_BOT_API_SECRET`; unset turns these routes off with 503). A broker is named by their personal phone, digits only; an unknown phone or an inactive broker is 404.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /v1/bot/brokers/:phone/onboarding` | `{ brokerId, firstName, status, onboarded, currentStep: { position, title } \| null, stepsDone, stepsTotal }` |
+| `POST /v1/bot/brokers/:phone/first-contact` `{ at }` | The broker texted the AI: ticks off the AI agent step (step 1), safe to repeat, audited `step.completed_by_bot` |
+| `POST /v1/bot/brokers/:phone/checkins` `{ kind, sentAt, replyText, sentiment, escalated }` | Stores a check-in (one row per broker and kind in `broker_checkins`; a repeat updates it) |
+
+Check-in kinds: `welcome_nudge`, `checkin_day3`, `checkin_day30`, `checkin_day60`, `checkin_day90`. They show as a **Check-ins** timeline on the broker's profile, and the brokers list shows a warning icon when the latest one was negative or escalated. Roster adds send `addedAt` (the joining date) and `portalBrokerId`, which the bot schedules them from.
+
+**The AI agent step is SMS first.** Step 1's main button is an `sms:` link to `AI_AGENT_SMS_NUMBER` (E.164) with the hello message filled in; a small WhatsApp link to the AI stays while `SUPPORT_WHATSAPP_NUMBER` is set. While `PORTAL_BOT_API_SECRET` is set the step has no confirm box: it ticks itself off when the AI receives the broker's first text. Without it the broker ticks "I've texted the 365 Yachts AI".
+
 ## Lead-to-broker matching
 
 The 365 Yachts AI (the `365-whatsapp-bot` service) asks the portal which brokers should get a lead, so leadership and the setter can text it "match John Smith". Buyers close far better with a broker who shares their background, so background fit carries the most weight.

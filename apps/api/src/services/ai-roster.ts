@@ -10,10 +10,11 @@
  * - readAiRosterConfig(env): the bot's URL and secret when syncing is switched on and configured, or { configured: false, problem }.
  * - rosterTarget(env): the bot's URL and secret when syncing is switched on and configured, otherwise null.
  * - rosterPhone(phone): a phone number as the digits-only id the roster uses.
+ * - rosterAddedAt(joinedAt, now): the broker's joining date as the ISO date-time the bot stores (noon Florida time, never later than now).
  * - rosterError(status, text): a ProvisioningError for a refused or failed roster call (retryable for 408, 429, 503 and 5xx).
  * - createAiRosterClient(target, fetchImpl): the roster client with call, add, deactivate, reactivate and testConnection.
  * - call(method, path, body): sends one request with a 10 second limit; returns { status, error } and throws only when the bot can't be reached.
- * - add(entry): POST as role "broker"; an entry that is already active counts as done; returns { alreadyOnRoster, reactivated }.
+ * - add(entry): POST as role "broker" with addedAt and portalBrokerId (the bot schedules its welcome nudge and check-ins from them); an entry that is already active counts as done; returns { alreadyOnRoster, reactivated }.
  * - deactivate(phone): DELETE; returns false when the bot has no entry for the phone (nothing to deactivate).
  * - reactivate(phone): PATCH active: true; returns false when the bot has no entry for the phone.
  * - testConnection(): one harmless read (GET /api/brokers) that reports how many active entries the roster has.
@@ -23,7 +24,7 @@ import { isRetryableStatus, ProvisioningError } from "./provisioning/errors";
 
 export type RosterTarget = { url: string; secret: string };
 export type AiRosterConfig = { configured: true; url: string; secret: string };
-export type RosterEntry = { phone: string; name: string; email: string | null };
+export type RosterEntry = { phone: string; name: string; email: string | null; addedAt: string; portalBrokerId: string };
 export type AiRosterClient = {
   add(entry: RosterEntry): Promise<{ alreadyOnRoster: boolean; reactivated: boolean }>;
   deactivate(phone: string): Promise<boolean>;
@@ -49,6 +50,11 @@ export function rosterTarget(env: AiRosterEnv): RosterTarget | null {
 
 export function rosterPhone(phone: string): string {
   return phone.replace(/\D/g, "");
+}
+
+export function rosterAddedAt(joinedAt: string, now: Date): string {
+  const noonInFlorida = new Date(`${joinedAt}T17:00:00.000Z`);
+  return (Number.isNaN(noonInFlorida.getTime()) || noonInFlorida > now ? now : noonInFlorida).toISOString();
 }
 
 function rosterError(status: number, text: string): ProvisioningError {
@@ -78,7 +84,14 @@ export function createAiRosterClient(target: RosterTarget, fetchImpl: typeof fet
 
   return {
     async add(entry) {
-      const result = await call("POST", "/api/brokers", { phone: entry.phone, name: entry.name, role: "broker", email: entry.email });
+      const result = await call("POST", "/api/brokers", {
+        phone: entry.phone,
+        name: entry.name,
+        role: "broker",
+        email: entry.email,
+        addedAt: entry.addedAt,
+        portalBrokerId: entry.portalBrokerId,
+      });
       if (result.error === null) return { alreadyOnRoster: false, reactivated: result.payload?.reactivated === true };
       if (result.status === 409 && result.error.includes(ALREADY_ON_ROSTER)) return { alreadyOnRoster: true, reactivated: false };
       throw rosterError(result.status, result.error);

@@ -9,14 +9,16 @@
  * AI_ROSTER_SYNC_ENABLED is off unless it is exactly "true"; only then (and with AI_ROSTER_API_URL and AI_ROSTER_API_SECRET
  * set) does the provisioning queue keep the 365 Yachts AI's roster in step with each broker (the "AI bot" system).
  * Lead matching: ANTHROPIC_API_KEY turns on persona-tag extraction and Claude's background-fit judgement (MATCH_MODEL picks
- * the model), MATCH_API_KEY is the key the 365 Yachts AI sends to POST /api/match (unset turns the route off), and
+ * the model), MATCH_API_KEY is the key the 365 Yachts AI sends to POST /api/match (unset turns the route off).
+ * The 365 Yachts AI's own API calls (/v1/bot) need PORTAL_BOT_API_SECRET (unset turns those routes off with 503, and the
+ * AI agent step then keeps its confirm box); AI_AGENT_SMS_NUMBER (E.164) is the number the AI agent step texts. And
  * HEALTH_SOURCE picks where broker health comes from: none (default), mock (fake scores, refused in production) or coach,
  * which reads coach-api's snapshot tables over COACH_DATABASE_URL (the read-only coach_portal role); without it health is null.
  *
  * Functions:
  * - loadApiEnv(source): parses source (defaults to process.env) and returns the typed config; throws listing every invalid variable.
  */
-import { DEFAULT_SUPPORT_CONTACT } from "@bp/shared";
+import { DEFAULT_SUPPORT_CONTACT, isValidE164 } from "@bp/shared";
 import { z } from "zod";
 import { DEFAULT_MATCH_MODEL } from "./services/match/claude";
 
@@ -92,6 +94,18 @@ const apiEnvSchema = z
       .min(24, "must be at least 24 characters (openssl rand -hex 24)")
       .optional()
       .or(z.literal("").transform(() => undefined)),
+    PORTAL_BOT_API_SECRET: z
+      .string()
+      .trim()
+      .min(24, "must be at least 24 characters (openssl rand -hex 24)")
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+    AI_AGENT_SMS_NUMBER: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => (value ? value.replace(/[\s().-]/g, "") : undefined))
+      .pipe(z.string().refine(isValidE164, "must be an E.164 number like +19547381542").optional()),
     HEALTH_SOURCE: z
       .string()
       .trim()

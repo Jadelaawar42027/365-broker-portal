@@ -2,7 +2,8 @@
  * File: apps/web/src/app/admin/brokers/page.tsx
  * Purpose: Screen 3b, every broker in one table: level, status, joined and onboarded dates, time with us, both commission splits (SPEC D29) and onboarding
  * progress, training progress and average best quiz score (from the broker_training_metrics view), the CRM phone and
- * small Google / GHL account status marks (phase H2), with search
+ * small Google / GHL account status marks (phase H2), a warning icon by the name when the 365 Yachts AI's latest check-in
+ * reply was negative or escalated, with search
  * (including persona text), status and level filters, CSV export, the invite button and "Add an existing broker". The owner also gets a Remove button
  * on each row, which deletes the broker for good after typing their name. After a broker is deleted it
  * confirms which one.
@@ -18,6 +19,7 @@ import { formatTenure, todayInTimeZone, type BrokerListResponse, type BrokerStat
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountStatusMarks } from "@/components/admin/account-status";
+import { AlertIcon } from "@/components/ui/icons";
 import { AddExistingBrokerButton } from "@/components/admin/add-existing-dialog";
 import { RemoveBrokerButton } from "@/components/admin/delete-broker";
 import { BrokerFilters, ExportCsvButton } from "@/components/admin/broker-filters";
@@ -131,6 +133,12 @@ export default async function BrokersPage({ searchParams }: { searchParams: Prom
                       <Link href={`/admin/brokers/${row.brokerId}`} className="flex min-h-11 items-center gap-3 font-bold text-ink hover:underline">
                         <Avatar name={row.name} tone="soft" size="sm" />
                         {row.name}
+                        {row.checkinAlert ? (
+                          <span title="Latest check-in was negative or escalated" className="inline-flex text-danger">
+                            <AlertIcon className="size-5" />
+                            <span className="sr-only">(latest check-in was negative or escalated)</span>
+                          </span>
+                        ) : null}
                       </Link>
                     </td>
                     <td className="px-3 py-3">{capitalise(row.level)}</td>

@@ -111,7 +111,13 @@ describe("the AI roster sync, when switched on", () => {
     expect(await aiView(ctx, owner, brokerId)).toMatchObject({ label: "AI bot", status: "pending", statusLabel: "Pending" });
 
     await ctx.runProvisioning();
-    expect(calls).toEqual([{ method: "POST", path: "/api/brokers", body: { phone: "18436973736", name: "Ben Fisher", role: "broker", email: "ben@example.com" } }]);
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "/api/brokers",
+        body: { phone: "18436973736", name: "Ben Fisher", role: "broker", email: "ben@example.com", addedAt: expect.any(String), portalBrokerId: brokerId },
+      },
+    ]);
     expect(roster.get("18436973736")).toMatchObject({ name: "Ben Fisher", role: "broker", active: true });
     expect(await aiView(ctx, owner, brokerId)).toMatchObject({ status: "created", accountId: "+18436973736", email: null, canLink: false });
     const list = await ctx.call("GET", "/v1/admin/brokers", { cookie: owner });
@@ -128,7 +134,12 @@ describe("the AI roster sync, when switched on", () => {
     });
     expect(response.statusCode).toBe(201);
     await ctx.runProvisioning();
-    expect(calls).toEqual([expect.objectContaining({ method: "POST", body: expect.objectContaining({ phone: "19547785521", email: "markhusk@365yachts.org" }) })]);
+    expect(calls).toEqual([
+      expect.objectContaining({
+        method: "POST",
+        body: expect.objectContaining({ phone: "19547785521", email: "markhusk@365yachts.org", addedAt: "2026-11-05T17:00:00.000Z", portalBrokerId: response.json().brokerId }),
+      }),
+    ]);
   });
 
   it("counts a broker who is already active on the roster as added", async () => {

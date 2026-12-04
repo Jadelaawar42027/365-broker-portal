@@ -5,8 +5,9 @@
  * fresh play link for an uploaded step video, checking one knowledge-check answer, getting an upload target, and
  * submitting a step (refused until every knowledge-check answer is correct, SPEC D28; step 3 is signed through the
  * contract routes instead, SPEC D31), recording how far they've watched a step video, and refusing to finish a step
- * with config.requireVideo until its video is watched (the CRM training, SPEC D32). A broker can only ever reach
- * their own steps.
+ * with config.requireVideo until its video is watched (the CRM training, SPEC D32). While the 365 Yachts AI ticks the
+ * AI agent step off itself (on the broker's first text, /v1/bot), that step can't be sent by hand. A broker can only
+ * ever reach their own steps.
  *
  * Functions:
  * - registerBrokerStepRoutes(app): mounts GET /v1/me/steps, GET /v1/me/steps/:key, GET /v1/me/steps/:key/template-url, GET /v1/me/steps/:key/videos/:videoId/url, POST /v1/me/steps/:key/videos/:videoId/progress (step videos are uploaded MP4s, SPEC D34), POST /v1/me/steps/:key/check, POST /v1/me/steps/:key/upload-url (at most UPLOAD_LINKS_PER_HOUR per step) and POST /v1/me/steps/:key/submit (an answer step that can't be sent now is refused before its answer is checked; upload steps must send between the step's minFiles and maxFiles).
@@ -14,12 +15,14 @@
  * - requireOwnStepVideo(app, brokerId, key, videoId): loads the broker's own step and one of its video slots, or throws 404.
  * - loadWatchedVideos(app, brokerId, stepId): the step's videos as the broker sees them, with whether each one is watched.
  * - assertRequiredVideoWatched(app, row, brokerId): throws 409 when the step needs its video watched and it isn't yet (or no video has been added).
+ * - completedByBot(app, key): true for the AI agent step while the 365 Yachts AI ticks it off itself (PORTAL_BOT_API_SECRET set), so the broker can't send it by hand.
  * - choiceOnStep(rows, stepKey): the broker's saved choice answer on that step, or null (picks the guide a step with config.paths shows).
  * - notifyAdminsBrokerNeedsHelp(app, log, input): emails every admin when a broker's answer is one of the step's alertChoices (e.g. "I'm not sure, I'd like help").
  * - notifyOnboardingComplete(app, log, brokerId): emails the broker and every admin that onboarding is complete.
  */
 import { brokers, users } from "@bp/db";
 import {
+  AI_AGENT_STEP_KEY,
   areStepVideosWatched,
   CONTRACT_STEP_KEY,
   countProgress,
@@ -75,7 +78,7 @@ import {
   toBrokerStepVideo,
   toGuidanceView,
 } from "../services/step-content";
-import { adminEmails, todayFor, webLink } from "../services/support";
+import { adminEmails, aiAgentContact, todayFor, webLink } from "../services/support";
 import { assertUploadAllowed, createUploadTarget, takeUploadLink, verifySubmittedFiles } from "../services/uploads";
 
 const keyParams = z.object({ key: z.string().min(1).max(60) });
@@ -126,6 +129,10 @@ export async function notifyOnboardingComplete(app: FastifyInstance, log: Fastif
       ...onboardingCompleteAdminEmail({ brokerName: broker.name, link: webLink(env, `/admin/brokers/${brokerId}`) }),
     })),
   ]);
+}
+
+function completedByBot(app: FastifyInstance, key: string): boolean {
+  return key === AI_AGENT_STEP_KEY && aiAgentContact(app.deps.env).autoCompletes;
 }
 
 export function choiceOnStep(rows: { key: string; formData: Record<string, unknown> | null }[], stepKey: string | undefined): string | null {
@@ -230,7 +237,7 @@ export function registerBrokerStepRoutes(app: FastifyInstance): void {
         files: files.map(toFileView),
         attempts: row.attempts,
         submittedAt: toIso(row.submittedAt),
-        canSubmit: row.kind !== "admin" && (row.status === "todo" || row.status === "changes_requested"),
+        canSubmit: row.kind !== "admin" && !completedByBot(app, row.key) && (row.status === "todo" || row.status === "changes_requested"),
         totalSteps: rows.length,
       };
     },
@@ -376,6 +383,7 @@ export function registerBrokerStepRoutes(app: FastifyInstance): void {
         throw conflict("Your Sales Executive marks this step done after your one-on-one.", "admin_only_step");
       }
       if (row.key === CONTRACT_STEP_KEY) throw conflict("Sign your agreements on this page instead of uploading them.", "use_contract_signing");
+      if (completedByBot(app, row.key)) throw conflict("This step ticks itself off once the 365 Yachts AI receives your text.", "completed_by_bot");
       await assertRequiredVideoWatched(app, row, actor.brokerId!);
       const questions = await loadStepQuestions(app.deps.db, row.stepId);
       if (questions.length > 0 && !isStepCheckPassed(questions, request.body.checkAnswers)) {

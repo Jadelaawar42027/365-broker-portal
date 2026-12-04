@@ -1,7 +1,7 @@
 /**
  * File: packages/shared/test/whatsapp.test.ts
  * Purpose: Tests for the WhatsApp support link (SPEC D13): message wording, URL encoding, and hiding the button
- * when the number is missing or invalid; and the "Start chat with AI agent" link on step 1, which always goes to the
+ * when the number is missing or invalid; and the AI agent step's WhatsApp link (its second link, after SMS), which by default goes to the
  * 365 Yachts AI with a hello message; and the invite message an admin sends a broker, which has no time limit in it.
  *
  * Functions:
@@ -68,6 +68,11 @@ describe("the AI agent chat link", () => {
     const link = buildAiAgentWhatsAppLink({ brokerName: "Daniel Reyes" });
     expect(link).toMatch(new RegExp(`^https://wa\\.me/${DEFAULT_SUPPORT_CONTACT.whatsappNumber}\\?text=`));
     expect(new URL(link!).searchParams.get("text")).toBe("Hey 365 Yachts AI, it's Daniel Reyes. I'm new here and doing my onboarding.");
+  });
+
+  it("can go to another number, and gives nothing when that number is empty", () => {
+    expect(buildAiAgentWhatsAppLink({ brokerName: "Daniel Reyes", number: "15614459241" })).toMatch(/^https:\/\/wa\.me\/15614459241\?text=Hey%20365%20Yachts%20AI/);
+    expect(buildAiAgentWhatsAppLink({ brokerName: "Daniel Reyes", number: null })).toBeNull();
   });
 });
 

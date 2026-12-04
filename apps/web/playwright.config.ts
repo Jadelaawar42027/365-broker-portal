@@ -36,6 +36,7 @@ const E2E_ENV: Record<string, string> = {
   EMAIL_OUTBOX_DIR: E2E_OUTBOX,
   SUPPORT_CONTACT_NAME: "Shelly",
   SUPPORT_WHATSAPP_NUMBER: "15614459241",
+  AI_AGENT_SMS_NUMBER: "+19547381542",
   SEED_OWNER_NAME: "Shelly Melcher",
   SEED_OWNER_EMAIL: "owner@e2e.test",
   COMPANY_SIGNER_EMAIL: "owner@e2e.test",

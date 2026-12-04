@@ -3,8 +3,8 @@
  * Purpose: Builds the WhatsApp help link and its pre-filled message (SPEC D13). Pure functions,
  * so the button shows only when a valid number is configured. By default help goes to the 365 Yachts AI on WhatsApp
  * (DEFAULT_SUPPORT_CONTACT); SUPPORT_CONTACT_NAME and SUPPORT_WHATSAPP_NUMBER override it.
- * Also builds the "Send via WhatsApp" invite link to a new broker's personal phone (phase H2), and the "Start chat with
- * AI agent" link on the AI agent step, which always goes to the 365 Yachts AI.
+ * Also builds the "Send via WhatsApp" invite link to a new broker's personal phone (phase H2), and the hello message the
+ * AI agent step pre-fills (sent by SMS first, see sms.ts; WhatsApp is the secondary link).
  *
  * Functions:
  * - normalizeWhatsAppNumber(value): returns the number if it is 8-15 digits only, else null.
@@ -12,7 +12,7 @@
  * - buildWhatsAppLink(input): returns https://wa.me/<number>?text=<encoded message>, or null when the number is missing or invalid.
  * - buildInviteMessage(input): the pre-filled WhatsApp message that sends a broker their invite link.
  * - buildAiAgentMessage(input): the hello message a new broker sends the 365 Yachts AI, with their name if known.
- * - buildAiAgentWhatsAppLink(input): a wa.me link to the 365 Yachts AI with that hello message.
+ * - buildAiAgentWhatsAppLink(input): a wa.me link with that hello message, to input.number when given, else the 365 Yachts AI's default number.
  * - buildInviteWhatsAppLink(input): a wa.me link to the broker's personal phone (E.164) with the invite message, or null without a valid phone.
  */
 export const DEFAULT_SUPPORT_CONTACT = { name: "365 Yachts AI", whatsappNumber: "19547381542" } as const;
@@ -62,6 +62,6 @@ export function buildAiAgentMessage(input: { brokerName?: string | null }): stri
   return `Hey ${DEFAULT_SUPPORT_CONTACT.name}${name ? `, it's ${name}` : ""}. I'm new here and doing my onboarding.`;
 }
 
-export function buildAiAgentWhatsAppLink(input: { brokerName?: string | null }): string | null {
-  return buildWhatsAppLink({ number: DEFAULT_SUPPORT_CONTACT.whatsappNumber, message: buildAiAgentMessage(input) });
+export function buildAiAgentWhatsAppLink(input: { brokerName?: string | null; number?: string | null }): string | null {
+  return buildWhatsAppLink({ number: input.number === undefined ? DEFAULT_SUPPORT_CONTACT.whatsappNumber : input.number, message: buildAiAgentMessage(input) });
 }

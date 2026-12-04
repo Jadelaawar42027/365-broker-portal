@@ -2,7 +2,7 @@
  * File: apps/api/test/ai-roster.test.ts
  * Purpose: Unit tests for the 365 Yachts AI roster client: it stays off unless AI_ROSTER_SYNC_ENABLED is exactly "true" with
  * the bot's URL and secret set (and the provisioning config then shows "Not configured"), it sends the bot's exact
- * requests (POST to add, DELETE to deactivate, PATCH active: true to restore, GET to test), treats "already on the roster"
+ * requests (POST to add, with addedAt and portalBrokerId, DELETE to deactivate, PATCH active: true to restore, GET to test), treats "already on the roster"
  * as done and a missing entry as "nothing there", and turns every other answer into a ProvisioningError that retries only
  * when trying again can help.
  *
@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { loadApiEnv } from "../src/env";
-import { createAiRosterClient, readAiRosterConfig, rosterPhone, rosterTarget } from "../src/services/ai-roster";
+import { createAiRosterClient, readAiRosterConfig, rosterAddedAt, rosterPhone, rosterTarget } from "../src/services/ai-roster";
 import { readIntegrationConfig } from "../src/services/provisioning/config";
 import { ProvisioningError } from "../src/services/provisioning/errors";
 import { createIntegrations, isConfigured } from "../src/services/provisioning/integrations";
@@ -28,7 +28,13 @@ const required = {
 };
 const configured = { AI_ROSTER_API_URL: `${BOT}/`, AI_ROSTER_API_SECRET: "roster-secret" };
 const enabled = { ...configured, AI_ROSTER_SYNC_ENABLED: "true" };
-const entry = { phone: "16159483641", name: "Charlie Seitz", email: "charlie@365yachts.org" };
+const entry = {
+  phone: "16159483641",
+  name: "Charlie Seitz",
+  email: "charlie@365yachts.org",
+  addedAt: "2026-11-05T17:00:00.000Z",
+  portalBrokerId: "6f1c2c43-1a7f-4a52-9a3e-1d9b6c7e2f10",
+};
 
 function envWith(overrides: Record<string, string>) {
   return loadApiEnv({ ...required, ...overrides });
@@ -76,6 +82,13 @@ describe("the roster gate", () => {
   it("turns a phone into the roster's digits-only id", () => {
     expect(rosterPhone("+1 (615) 948-3641")).toBe("16159483641");
   });
+
+  it("sends the joining date as noon Florida time, never in the future", () => {
+    const now = new Date("2026-12-04T15:00:00.000Z");
+    expect(rosterAddedAt("2026-11-05", now)).toBe("2026-11-05T17:00:00.000Z");
+    expect(rosterAddedAt("2026-12-04", now)).toBe(now.toISOString());
+    expect(rosterAddedAt("2027-01-10", now)).toBe(now.toISOString());
+  });
 });
 
 describe("the roster client", () => {
@@ -87,7 +100,14 @@ describe("the roster client", () => {
         url: `${BOT}/api/brokers`,
         method: "POST",
         headers: { authorization: "Bearer roster-secret", "content-type": "application/json" },
-        body: { phone: "16159483641", name: "Charlie Seitz", role: "broker", email: "charlie@365yachts.org" },
+        body: {
+          phone: "16159483641",
+          name: "Charlie Seitz",
+          role: "broker",
+          email: "charlie@365yachts.org",
+          addedAt: "2026-11-05T17:00:00.000Z",
+          portalBrokerId: "6f1c2c43-1a7f-4a52-9a3e-1d9b6c7e2f10",
+        },
       },
     ]);
   });

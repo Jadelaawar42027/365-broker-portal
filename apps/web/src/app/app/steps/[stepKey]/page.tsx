@@ -7,7 +7,8 @@
  * explain their state instead of showing the form. Step 3 shows the agreement signing flow instead of an upload form
  * (SPEC D31). Step 10 (365 email login) shows the broker's corporate email and starting password (phase H2). Steps with
  * config.paths (8 and 9) show the step-by-step guide for the licensing route the broker picked at step 7. Step 1 (the
- * AI agent) shows a "Start chat with AI agent" button that opens WhatsApp with a hello message ready to send. A step's
+ * AI agent) shows a "Text the 365 Yachts AI" button that opens the messages app with a hello message ready to send
+ * (WhatsApp as a small second link); while the AI ticks that step off itself it has no confirm box. A step's
  * config can rename the full-text panel, e.g. "Read along with the video" for the CRM training transcript (step 11),
  * and a step with config.requireVideo (step 11) tracks the video and keeps the confirm box locked until it's watched.
  *
@@ -16,7 +17,7 @@
  * - StepLinks({ step }): the template download and outside-link buttons.
  * - hasStepLinks(step): true when the step has a template or outside link to show.
  * - StatusNotice({ step, supportName }): the banner for a sent-back, waiting or finished step.
- * - WhatHappensNext({ step, supportName }): the side card explaining what follows a submission.
+ * - WhatHappensNext({ step, supportName, aiTicksOff }): the side card explaining what follows a submission (or, on the AI agent step while the AI ticks it off, what follows the broker's text).
  */
 import { AI_AGENT_STEP_KEY, CONTRACT_STEP_KEY, type MeResponse, type MyAccountsResponse, type MyContractsResponse, type StepDetailResponse } from "@bp/shared";
 import type { Metadata } from "next";
@@ -79,8 +80,10 @@ function StatusNotice({ step, supportName }: { step: StepDetailResponse; support
   return null;
 }
 
-function WhatHappensNext({ step, supportName }: { step: StepDetailResponse; supportName: string }) {
-  const items = step.needsApproval
+function WhatHappensNext({ step, supportName, aiTicksOff }: { step: StepDetailResponse; supportName: string; aiTicksOff: boolean }) {
+  const items = aiTicksOff
+    ? ["You text the 365 Yachts AI.", "The AI gets your message and ticks this step off for you.", "Your checklist moves on to the next step."]
+    : step.needsApproval
     ? [
         step.kind === "admin" ? "You book the one-on-one." : "You send it in.",
         `${supportName} checks it, usually within 1 business day. You can keep going with the next step meanwhile.`,
@@ -167,7 +170,9 @@ export default async function StepPage({ params }: { params: Promise<{ stepKey: 
 
           <StepVideos stepKey={step.key} videos={step.videos} trackWatching={step.videoRequired && step.canSubmit} />
 
-          {step.key === AI_AGENT_STEP_KEY ? <AiAgentChat brokerName={me.user.name} /> : null}
+          {step.key === AI_AGENT_STEP_KEY ? (
+            <AiAgentChat brokerName={me.user.name} aiAgent={me.aiAgent} whatsAppEnabled={Boolean(me.support.whatsappNumber)} done={step.status === "approved"} />
+          ) : null}
 
           <StepPathGuide step={step} supportName={supportName} />
 
@@ -245,7 +250,7 @@ export default async function StepPage({ params }: { params: Promise<{ stepKey: 
               <span className="block px-5 py-4 text-lg font-bold">Watch: {step.shortTitle}</span>
             </a>
           ) : null}
-          <WhatHappensNext step={step} supportName={supportName} />
+          <WhatHappensNext step={step} supportName={supportName} aiTicksOff={step.key === AI_AGENT_STEP_KEY && me.aiAgent.autoCompletes} />
           {me.support.whatsappNumber ? (
             <section aria-labelledby="stuck-title" className="rounded-2xl bg-brand-soft px-5 py-6">
               <h2 id="stuck-title" className="text-lg font-bold">
