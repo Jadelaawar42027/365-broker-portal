@@ -8,8 +8,7 @@
  *
  * Functions:
  * - registerMatchRoutes(app): mounts the two routes behind the API-key check.
- * - keysMatch(provided, expected): true when the two keys are equal, compared in constant time.
- * - providedKeys(request): the keys sent in the Authorization: Bearer and X-API-Key headers.
+ * - providedKeys(request): the keys sent in the Authorization: Bearer and X-API-Key headers (compared with secretsMatch from services/secrets).
  * - requireMatchApiKey(request): preHandler that rejects a missing or wrong key (401) and answers 503 when matching has no key configured.
  */
 import {
@@ -21,22 +20,15 @@ import {
 } from "@bp/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { HttpError, unauthorized } from "../errors";
 import { recordMatchChoice, runMatch } from "../services/match/engine";
-
-function keysMatch(provided: string, expected: string): boolean {
-  const a = createHash("sha256").update(provided).digest();
-  const b = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(a, b);
-}
+import { bearerToken, secretsMatch } from "../services/secrets";
 
 function providedKeys(request: FastifyRequest): string[] {
   const keys: string[] = [];
-  const authorization = request.headers.authorization;
-  const bearer = authorization ? /^Bearer\s+(.+)$/i.exec(authorization.trim()) : null;
-  if (bearer) keys.push(bearer[1]!.trim());
+  const bearer = bearerToken(request);
+  if (bearer) keys.push(bearer);
   const header = request.headers["x-api-key"];
   const apiKey = Array.isArray(header) ? header[0] : header;
   if (apiKey) keys.push(apiKey.trim());
@@ -48,7 +40,7 @@ export function registerMatchRoutes(app: FastifyInstance): void {
     const expected = app.deps.env.MATCH_API_KEY;
     if (!expected) throw new HttpError(503, "matching_not_configured", "Lead matching is not switched on (MATCH_API_KEY is not set).");
     const keys = providedKeys(request);
-    if (!keys.some((key) => keysMatch(key, expected))) {
+    if (!keys.some((key) => secretsMatch(key, expected))) {
       throw unauthorized("Send the matching API key as Authorization: Bearer <key> or X-API-Key: <key>.");
     }
   }

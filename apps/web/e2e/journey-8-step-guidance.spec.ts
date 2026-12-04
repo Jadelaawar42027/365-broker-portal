@@ -4,7 +4,7 @@
  * sub-header, and uploads an MP4 to step 12's (BoatWizard) video slot (step video slots take MP4s only, no links,
  * SPEC D34); the broker sees the video first, the bullets, and the step-by-step BoatWizard training behind "Read
  * along with the video" (SPEC D35), and step 13's YachtCloser training the same way (SPEC D36); on step 10 the new sub-header, the callouts and the manual's text; step 11 (CRM training) keeps its confirm box locked until its video has been
- * watched to the end and shows the transcript behind "Read along with the video" (SPEC D32); step 1 offers "Start chat with AI agent" to the 365 Yachts AI on WhatsApp; and on step 9 the
+ * watched to the end and shows the transcript behind "Read along with the video" (SPEC D32); step 1 offers "Text the 365 Yachts AI" (an sms: link to AI_AGENT_SMS_NUMBER) with a small WhatsApp link as well; and on step 9 the
  * send button stays disabled until the deposit question is answered correctly, after a wrong try with its explanation.
  *
  * Functions:
@@ -85,8 +85,10 @@ test("admins edit step guidance and videos; brokers read it and pass the knowled
 
   await brokerPage.goto("/app/steps/ai_agent");
   await expect(brokerPage.getByText("Step 1 of 12 · Start here")).toBeVisible();
-  const chat = brokerPage.getByRole("link", { name: /Start chat with AI agent/ });
-  await expect(chat).toHaveAttribute("href", /^https:\/\/wa\.me\/19547381542\?text=Hey%20365%20Yachts%20AI%2C%20it's%20Marco%20Silva\./);
+  const text = brokerPage.getByRole("link", { name: "Text the 365 Yachts AI" });
+  await expect(text).toHaveAttribute("href", /^sms:\+19547381542\?&body=Hey%20365%20Yachts%20AI%2C%20it's%20Marco%20Silva\./);
+  const whatsApp = brokerPage.getByRole("link", { name: /Or message the AI on WhatsApp/ });
+  await expect(whatsApp).toHaveAttribute("href", /^https:\/\/wa\.me\/19547381542\?text=Hey%20365%20Yachts%20AI%2C%20it's%20Marco%20Silva\./);
 
   await brokerPage.goto("/app/steps/license_bond");
   await expect(brokerPage.getByText("NEVER", { exact: true }).first()).toBeVisible();

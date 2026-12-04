@@ -82,8 +82,8 @@ export const STEP_GUIDANCE: Readonly<Record<string, StepGuidanceSeed>> = {
   ai_agent: {
     todoItems: [
       "Watch the video above: Aj introduces your personal AI agent.",
+      "Tap Text the 365 Yachts AI and send the hello message. This step ticks itself off once the AI receives it.",
       "Stuck? Tap Message Shelly on WhatsApp on any step.",
-      "Tick the box below once you've watched it.",
     ],
     callouts: [],
     fullTextMd: "",

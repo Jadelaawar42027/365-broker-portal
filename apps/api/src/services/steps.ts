@@ -266,7 +266,7 @@ export async function applyStepAction(
 
 export async function activateIfComplete(
   tx: DbOrTx,
-  input: { brokerId: string; actorUserId: string; today: string },
+  input: { brokerId: string; actorUserId: string | null; today: string },
 ): Promise<boolean> {
   const steps = await loadBrokerSteps(tx, input.brokerId);
   if (!isOnboardingComplete(steps)) return false;

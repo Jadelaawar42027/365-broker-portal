@@ -1,7 +1,7 @@
 /**
  * File: packages/shared/src/index.ts
  * Purpose: Public entry of @bp/shared, the code both the web app and the API import (constants, schemas,
- * onboarding rules, step-video rules, metrics maths, permissions, chapters, WhatsApp links, training rules, account provisioning rules, lead-to-broker matching and contract). Safe to use in the browser.
+ * onboarding rules, step-video rules, metrics maths, permissions, chapters, WhatsApp and SMS links, training rules, account provisioning rules, the bot API and check-ins, lead-to-broker matching and contract). Safe to use in the browser.
  *
  * Functions:
  * - none
@@ -27,6 +27,9 @@ export * from "./next-step";
 export * from "./permissions";
 export * from "./provisioning";
 export * from "./api-provisioning";
+export * from "./api-bot";
+export * from "./checkins";
+export * from "./sms";
 export * from "./schemas";
 export * from "./status-labels";
 export * from "./step-machine";

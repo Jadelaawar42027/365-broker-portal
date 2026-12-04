@@ -37,6 +37,7 @@ describe("response schemas", () => {
         personaMd: "secret",
       },
       support: { name: "Shelly", whatsappNumber: null },
+      aiAgent: { smsNumber: "+19547381542", autoCompletes: true },
     });
     expect(JSON.stringify(parsed)).not.toContain("secret");
     expect(PRODUCT_NAME).toBe("365 Yachts Broker Portal");

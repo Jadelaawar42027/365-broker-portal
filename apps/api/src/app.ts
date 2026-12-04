@@ -21,6 +21,7 @@ import { registerOpenApi } from "./plugins/openapi";
 import { registerOriginCheck } from "./plugins/origin-check";
 import { registerAdminRoutes } from "./routes/admin";
 import { registerAuthRoutes } from "./routes/auth";
+import { registerBotRoutes } from "./routes/bot";
 import { registerBrokerStepRoutes } from "./routes/broker-steps";
 import { registerContractRoutes } from "./routes/contracts";
 import { registerFileRoutes } from "./routes/files";
@@ -95,6 +96,7 @@ export async function buildApp(input: BuildAppInput): Promise<FastifyInstance> {
   await registerFileRoutes(app);
   await registerAdminRoutes(app);
   registerMatchRoutes(app);
+  registerBotRoutes(app);
 
   await app.ready();
   return app;

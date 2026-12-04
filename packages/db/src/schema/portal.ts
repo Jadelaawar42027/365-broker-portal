@@ -5,7 +5,7 @@
  * GoHighLevel user ids, and the digits-only phone the broker currently has on the 365 Yachts AI roster), their commission history (SPEC D29: one row per change of the two splits,
  * in-house leads % and self-generated deals %; the latest row is the current split; the older split columns on brokers
  * and commission_tier are kept but no longer used), account tokens (invites and resets, SPEC D8; a broker invite has no expiry, so expires_at is null until it is replaced), the onboarding step
- * template (with its short guidance: What to do bullets, callouts and the manual's full text), each broker's progress rows, uploaded files (never overwritten), the audit log, and the provisioning tasks that create, suspend, unsuspend or link a broker's Google and GoHighLevel accounts and add, suspend, unsuspend or remove their AI roster entry (at most one open task per broker, system and action; a roster removal queued after the broker was deleted has no broker and carries the phone to deactivate in target_phone).
+ * template (with its short guidance: What to do bullets, callouts and the manual's full text), each broker's progress rows, uploaded files (never overwritten), the audit log, and the provisioning tasks that create, suspend, unsuspend or link a broker's Google and GoHighLevel accounts and add, suspend, unsuspend or remove their AI roster entry (at most one open task per broker, system and action; a roster removal queued after the broker was deleted has no broker and carries the phone to deactivate in target_phone), and broker_checkins: one row per broker and check-in kind the 365 Yachts AI reported (sent time, reply, sentiment, escalated).
  *
  * Functions:
  * - none
@@ -30,6 +30,8 @@ import { users } from "./auth";
 import {
   brokerLevelEnum,
   brokerStatusEnum,
+  checkinKindEnum,
+  checkinSentimentEnum,
   provisioningActionEnum,
   provisioningSystemEnum,
   provisioningTaskStatusEnum,
@@ -245,4 +247,22 @@ export const provisioningTasks = pgTable(
       .where(sql`${table.status} IN ('pending', 'running')`),
     check("provisioning_tasks_attempts_range", sql`${table.attempts} >= 0`),
   ],
+);
+
+export const brokerCheckins = pgTable(
+  "broker_checkins",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    brokerId: uuid("broker_id")
+      .notNull()
+      .references(() => brokers.id, { onDelete: "cascade" }),
+    kind: checkinKindEnum("kind").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    replyText: text("reply_text"),
+    sentiment: checkinSentimentEnum("sentiment"),
+    escalated: boolean("escalated").notNull().default(false),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [unique("broker_checkins_broker_kind_unique").on(table.brokerId, table.kind)],
 );

@@ -1,7 +1,7 @@
 /**
  * File: packages/shared/src/constants.ts
  * Purpose: The fixed value lists of the domain (roles, levels, statuses, step kinds, stages, and training: chapter
- * statuses, retake policies, video sources, quiz attempt statuses; account provisioning: systems (Google Workspace, GoHighLevel and the 365 Yachts AI roster), the account systems that get a user of their own, actions and task statuses). The database enums, the Zod schemas and the UI all
+ * statuses, retake policies, video sources, quiz attempt statuses; account provisioning: systems (Google Workspace, GoHighLevel and the 365 Yachts AI roster), the account systems that get a user of their own, actions and task statuses; the 365 Yachts AI's check-in kinds and reply sentiments). The database enums, the Zod schemas and the UI all
  * read these, so a value is defined exactly once.
  *
  * Functions:
@@ -81,4 +81,10 @@ export const PROVISIONING_TASK_STATUSES = ["pending", "running", "done", "failed
 export type ProvisioningTaskStatus = (typeof PROVISIONING_TASK_STATUSES)[number];
 
 export const PROVISIONING_MAX_ATTEMPTS = 5;
+
+export const CHECKIN_KINDS = ["welcome_nudge", "checkin_day3", "checkin_day30", "checkin_day60", "checkin_day90"] as const;
+export type CheckinKind = (typeof CHECKIN_KINDS)[number];
+
+export const CHECKIN_SENTIMENTS = ["positive", "needs_help", "negative", "unclassified"] as const;
+export type CheckinSentiment = (typeof CHECKIN_SENTIMENTS)[number];
 export const PASSWORD_REVEALS_PER_DAY = 3;

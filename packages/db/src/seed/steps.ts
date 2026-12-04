@@ -67,17 +67,19 @@ export const ONBOARDING_STEP_SEEDS: readonly StepSeed[] = [
     stage: "start_here",
     title: "Introducing your personal AI agent",
     shortTitle: "Start here: your personal AI agent",
-    summary: "Watch Aj introduce your personal AI agent. Takes about 5 minutes.",
-    intro: "Part 2 of Start here: Aj introduces your personal AI agent.",
+    summary: "Text the 365 Yachts AI to say hello. The step ticks itself off once the AI receives your message.",
+    intro:
+      "Part 2 of Start here: Aj introduces your personal AI agent. Then text the 365 Yachts AI to say hello: this step ticks itself off once the AI receives your message.",
     kind: "confirm",
     needsApproval: false,
     instructionsMd: [
       "1. Watch Part 2: Aj introduces your personal AI agent.",
-      "2. Tick the box to say you've watched it.",
+      "2. Tap Text the 365 Yachts AI and send the hello message that's filled in for you.",
+      "3. That's it: this step ticks itself off once the AI receives your message.",
     ].join("\n"),
     acceptedTypes: [],
     maxSizeBytes: MAX_UPLOAD_BYTES,
-    config: { minutes: 5, confirmLabel: "I've watched the AI agent video" },
+    config: { minutes: 5, confirmLabel: "I've texted the 365 Yachts AI" },
   },
   {
     key: "photo_id",

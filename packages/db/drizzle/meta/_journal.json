@@ -190,6 +190,20 @@
       "when": 1796400427797,
       "tag": "0026_ai_roster_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796401610009,
+      "tag": "0027_broker_checkins",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796401784765,
+      "tag": "0028_ai_agent_sms_step",
+      "breakpoints": true
     }
   ]
 }

@@ -5,7 +5,7 @@
  * (status, every version, countersign, void and re-issue, signed-outside uploads, SPEC D31),
  * the onboarding record with per-step actions (review, upload on behalf, mark done), every file with its version and
  * uploader, the Accounts panel (365 email, Google Workspace, GoHighLevel and AI bot status, CRM phone and personal phone, phase H2), the Persona
- * panel (docs/SPEC.md), the Matching tags panel (persona tags for lead matching, with admin overrides) and, under them, the Training & quizzes panel with the average quiz score. The owner also sees
+ * panel (docs/SPEC.md), the Matching tags panel (persona tags for lead matching, with admin overrides) and, under them, the Training & quizzes panel with the average quiz score, and the Check-ins timeline (the 365 Yachts AI's welcome nudge and day 3/30/60/90 texts with the reply, sentiment and an escalated badge). The owner also sees
  * "Delete this broker" at the bottom, which removes the broker and everything about them for good.
  *
  * Functions:
@@ -30,6 +30,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccountsPanel } from "@/components/admin/accounts-panel";
 import { AccountActions, BrokerControls } from "@/components/admin/broker-controls";
+import { CheckinsPanel } from "@/components/admin/checkins-panel";
 import { CommissionEditor } from "@/components/admin/commission-editor";
 import { DeleteBrokerSection } from "@/components/admin/delete-broker";
 import { ContractsPanel } from "@/components/admin/contracts-panel";
@@ -214,6 +215,7 @@ export default async function BrokerProfilePage({
           <PersonaPanel brokerId={broker.id} brokerName={broker.name} persona={data.persona} />
           {personaTags ? <PersonaTagsPanel key={personaTags.extractedAt ?? "none"} brokerId={broker.id} view={personaTags} /> : null}
           {training ? <TrainingPanel brokerId={broker.id} training={training} /> : null}
+          <CheckinsPanel checkins={data.checkins} />
         </div>
       </div>
       {me.user.role === "owner" ? (

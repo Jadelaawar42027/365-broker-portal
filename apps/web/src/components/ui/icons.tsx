@@ -6,6 +6,7 @@
  * Functions:
  * - Svg({ children, className, strokeWidth }): shared 24x24 stroked SVG wrapper.
  * - CheckIcon(props): the check icon.
+ * - MessageIcon(props): the text-message (SMS) bubble icon.
  * - ClockIcon(props): the clock icon.
  * - AlertIcon(props): the alert icon.
  * - LockIcon(props): the lock icon.
@@ -48,6 +49,7 @@ export const PlayIcon = (props: IconProps) => (
 );
 export const PlusIcon = (props: IconProps) => <Svg {...props}><path d="M12 5v14M5 12h14" /></Svg>;
 export const CloseIcon = (props: IconProps) => <Svg {...props}><path d="M6 6l12 12M18 6L6 18" /></Svg>;
+export const MessageIcon = (props: IconProps) => <Svg {...props}><path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4 3.5v-3.5h0.5a2 2 0 0 1-2-2z" /><path d="M8.5 9.5h7M8.5 12.5h4.5" /></Svg>;
 export const FileIcon = (props: IconProps) => <Svg {...props}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></Svg>;
 export const WhatsAppIcon = (props: IconProps) => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={props.className ?? "size-5"} fill="currentColor">
