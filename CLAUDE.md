@@ -42,6 +42,7 @@ Keep these working at all times and update this list if they change.
 - `pnpm storage:cors` - allow the web origin to upload straight to the bucket (run once per bucket; SPEC D11)
 - `pnpm --filter @bp/api release` - production pre-deploy: migrations + idempotent seed (built by `pnpm build`; see docs/DEPLOY.md)
 - `pnpm match:backfill` - extract persona tags with Claude for brokers whose persona changed (`-- --force` redoes all; needs `ANTHROPIC_API_KEY`)
+- `pnpm ai-roster:backfill` - list which brokers the 365 Yachts AI roster still needs to add or deactivate (`-- --apply` queues them on the provisioning queue; refuses while `AI_ROSTER_SYNC_ENABLED` is off; on Railway: `railway ssh --service api -- sh -c 'cd apps/api && node dist/ai-roster-backfill.js --apply'`)
 - `pnpm match:sample-leads` - send three sample leads to a running API's `/api/match` and print the results (needs `MATCH_API_KEY`; seed `--match-samples` first)
 
 ## Rule 1: Comments - file headers only, never inline

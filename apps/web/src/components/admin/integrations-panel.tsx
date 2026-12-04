@@ -1,9 +1,9 @@
 /**
  * File: apps/web/src/components/admin/integrations-panel.tsx
- * Purpose: The "Integrations" panel on the admin overview (3a, phase H2): one row each for Google Workspace and
- * GoHighLevel saying whether it is configured (and if not, what is missing), how many account tasks are waiting or
+ * Purpose: The "Integrations" panel on the admin overview (3a, phase H2): one row each for Google Workspace,
+ * GoHighLevel and the AI bot roster saying whether it is configured (and if not, what is missing), how many account tasks are waiting or
  * failed, and a "Test connection" button that makes one harmless read call and shows the answer in place. In dry-run
- * mode (PROVISIONING_MODE=dry-run) each row shows a "Dry run" badge and the panel says nothing is sent.
+ * mode (PROVISIONING_MODE=dry-run) the Google and GHL rows show a "Dry run" badge and the panel says nothing is sent to them.
  *
  * Functions:
  * - IntegrationsPanel({ data }): renders the panel.
@@ -74,7 +74,7 @@ export function IntegrationsPanel({ data }: { data: IntegrationsResponse }) {
         <p className="mt-1 text-[15px] text-muted">
           {data.systems.some((system) => system.dryRun)
             ? "Dry run is on: new brokers get a 365 address and GHL user in the portal, but nothing is created in Google or GoHighLevel."
-            : "New brokers get a 365 email and a GoHighLevel user automatically once both are configured."}
+            : "New brokers get a 365 email, a GoHighLevel user and access to the AI bot automatically once each is configured."}
         </p>
       </div>
       <ul>

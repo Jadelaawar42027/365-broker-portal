@@ -1,6 +1,7 @@
 /**
  * File: apps/api/tsup.config.ts
- * Purpose: Builds the API (dist/server.js) and the pre-deploy release command (dist/release.js) as ESM bundles. Workspace packages
+ * Purpose: Builds the API (dist/server.js), the pre-deploy release command (dist/release.js) and the AI roster backfill
+ * (dist/ai-roster-backfill.js, run inside the Railway api service) as ESM bundles. Workspace packages
  * (@bp/*) are bundled in because they ship TypeScript source; npm dependencies stay external.
  *
  * Functions:
@@ -9,7 +10,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/server.ts", "src/release.ts"],
+  entry: { server: "src/server.ts", release: "src/release.ts", "ai-roster-backfill": "scripts/ai-roster-backfill.ts" },
   format: ["esm"],
   platform: "node",
   target: "node24",

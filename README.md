@@ -103,7 +103,16 @@ To import into production, see "Run once" in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## 365 Yachts AI roster sync
 
-The portal can keep the 365 Yachts AI's roster (the people the WhatsApp bot recognises) in step: a broker you invite or add is added to the roster, and a broker you delete is deactivated there. The bot texts new roster entries a welcome message, so this is **off** unless the api has `AI_ROSTER_SYNC_ENABLED=true`, together with `AI_ROSTER_API_URL` (the bot's address) and `AI_ROSTER_API_SECRET` (the bot's `ROSTER_API_SECRET`). Leave it off while making test accounts. A roster failure never blocks the portal; it is recorded in the activity log as `roster.add_failed` or `roster.remove_failed`. Setting a broker to Inactive and the command-line import do not change the roster.
+The portal keeps the 365 Yachts AI's roster (the people the WhatsApp bot recognises) in step with each broker, keyed by the broker's **personal phone** (never the CRM phone). It runs on the same provisioning queue as Google and GoHighLevel, as a third system called **AI bot**, so a failed call retries on its own and each broker's Accounts panel and the brokers table (mark **AI**) show Pending, Created, Suspended or Failed, with **Retry**.
+
+- Invite or add a broker: they are added to the roster at once (not after onboarding), so the onboarding "AI agent" step works.
+- Set a broker inactive: their roster entry is deactivated. Reactivate them: it is restored (or added again if the bot has no entry).
+- Change their personal phone on the Accounts panel: the old number is deactivated and the new one added (the bot can't change a number).
+- Delete a broker: their number is deactivated on the roster. The bot never deletes entries.
+
+The bot texts new roster entries a welcome message, so this is **off** unless the api has `AI_ROSTER_SYNC_ENABLED=true`, together with `AI_ROSTER_API_URL` (the bot's address) and `AI_ROSTER_API_SECRET` (the bot's `ROSTER_API_SECRET`). While it is off nothing is queued and the AI bot shows **Not configured**. Leave it off while making test accounts. The command-line import does not change the roster.
+
+To bring brokers who were added before the sync in line, run `pnpm ai-roster:backfill` (it only lists what it would do), then `pnpm ai-roster:backfill -- --apply`: it queues an add for every broker who isn't inactive and has a personal phone, and a deactivation for every inactive one, and skips brokers already in step, so it is safe to run again. In production run it inside the api service (see [docs/DEPLOY.md](docs/DEPLOY.md)).
 
 ## Lead-to-broker matching
 

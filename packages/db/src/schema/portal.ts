@@ -2,10 +2,10 @@
  * File: packages/db/src/schema/portal.ts
  * Purpose: The portal's own tables: brokers (with the mailing address and Florida license number given when signing
  * the agreements, SPEC D31, and the accounts provisioned for them in phase H2: corporate email, CRM phone, Google Workspace and
- * GoHighLevel user ids), their commission history (SPEC D29: one row per change of the two splits,
+ * GoHighLevel user ids, and the digits-only phone the broker currently has on the 365 Yachts AI roster), their commission history (SPEC D29: one row per change of the two splits,
  * in-house leads % and self-generated deals %; the latest row is the current split; the older split columns on brokers
  * and commission_tier are kept but no longer used), account tokens (invites and resets, SPEC D8; a broker invite has no expiry, so expires_at is null until it is replaced), the onboarding step
- * template (with its short guidance: What to do bullets, callouts and the manual's full text), each broker's progress rows, uploaded files (never overwritten), the audit log, and the provisioning tasks that create, suspend, unsuspend or link a broker's Google and GoHighLevel accounts (at most one open task per broker, system and action).
+ * template (with its short guidance: What to do bullets, callouts and the manual's full text), each broker's progress rows, uploaded files (never overwritten), the audit log, and the provisioning tasks that create, suspend, unsuspend or link a broker's Google and GoHighLevel accounts and add, suspend, unsuspend or remove their AI roster entry (at most one open task per broker, system and action; a roster removal queued after the broker was deleted has no broker and carries the phone to deactivate in target_phone).
  *
  * Functions:
  * - none
@@ -65,6 +65,7 @@ export const brokers = pgTable(
     crmPhone: text("crm_phone"),
     googleUserId: text("google_user_id"),
     ghlUserId: text("ghl_user_id"),
+    aiRosterPhone: text("ai_roster_phone"),
     inHouseSplit: integer("in_house_split"),
     selfGeneratedSplit: integer("self_generated_split"),
     personaMd: text("persona_md"),
@@ -224,11 +225,10 @@ export const provisioningTasks = pgTable(
   "provisioning_tasks",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    brokerId: uuid("broker_id")
-      .notNull()
-      .references(() => brokers.id, { onDelete: "cascade" }),
+    brokerId: uuid("broker_id").references(() => brokers.id, { onDelete: "cascade" }),
     system: provisioningSystemEnum("system").notNull(),
     action: provisioningActionEnum("action").notNull(),
+    targetPhone: text("target_phone"),
     status: provisioningTaskStatusEnum("status").notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),

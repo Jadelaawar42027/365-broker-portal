@@ -65,11 +65,13 @@ function testEnv(extra: Record<string, string> = {}) {
 }
 
 describe("integration config", () => {
-  it("reports both systems as not configured when nothing is set, with one warning each", () => {
+  it("reports every system as not configured when nothing is set, with one warning each", () => {
     const config = readIntegrationConfig(testEnv());
     expect(config.google).toEqual({ configured: false, problem: "Missing GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_ADMIN_SUBJECT, GOOGLE_DOMAIN." });
     expect(config.ghl).toEqual({ configured: false, problem: "Missing GHL_AGENCY_TOKEN, GHL_COMPANY_ID, GHL_LOCATION_ID." });
-    expect(integrationWarnings(config)).toHaveLength(2);
+    expect(config.ai_roster).toEqual({ configured: false, problem: 'AI_ROSTER_SYNC_ENABLED is not "true".' });
+    expect(integrationWarnings(config)).toHaveLength(3);
+    expect(integrationWarnings(config)[0]).toMatch(/^AI bot roster sync is off/);
   });
 
   it("names a malformed service account key instead of failing to start", () => {

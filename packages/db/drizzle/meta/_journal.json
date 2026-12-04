@@ -183,6 +183,13 @@
       "when": 1795622075840,
       "tag": "0025_match_engine",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796400427797,
+      "tag": "0026_ai_roster_sync",
+      "breakpoints": true
     }
   ]
 }

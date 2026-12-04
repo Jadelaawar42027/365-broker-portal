@@ -5,7 +5,7 @@
  * read the emails that were sent.
  *
  * Functions:
- * - createTestContext(options): starts everything (with the given Google / GoHighLevel stand-ins, or none, an optional Claude stand-in for lead matching, any extra environment variables, an optional in-memory coach store, and optionally COACH_DATABASE_URL pointing at this test database as another role, so the app opens its real shared coach_portal connection) and returns the context object.
+ * - createTestContext(options): starts everything (with the given Google / GoHighLevel stand-ins, or none, the real AI roster client when the extra environment switches the roster sync on, an optional Claude stand-in for lead matching, any extra environment variables, an optional in-memory coach store, and optionally COACH_DATABASE_URL pointing at this test database as another role, so the app opens its real shared coach_portal connection) and returns the context object.
  * - call(method, url, options): sends a request through app.inject with the portal's Origin header; returns the response.
  * - login(email, password): signs in through Better Auth and returns the session cookie.
  * - createBroker(input): creates a broker (and, unless invited, a password login) directly in the database; returns ids, email and a signed-in cookie.
@@ -29,6 +29,7 @@ import { buildApp } from "../../src/app";
 import { loadApiEnv } from "../../src/env";
 import type { CoachStore } from "../../src/services/coaching/store";
 import { readIntegrationConfig } from "../../src/services/provisioning/config";
+import { createAiRosterClient } from "../../src/services/ai-roster";
 import type { Integrations } from "../../src/services/provisioning/integrations";
 import { processDueTasks } from "../../src/services/provisioning/worker";
 import type { EmailMessage, Mailer } from "../../src/services/mailer";
@@ -81,7 +82,13 @@ export async function createTestContext(
   const sent: EmailMessage[] = [];
   const mailer: Mailer = { send: async (message) => void sent.push(message) };
   let nowValue: Date | null = null;
-  const integrations: Integrations = options.integrations ?? { config: readIntegrationConfig(env), google: null, ghl: null };
+  const integrationConfig = readIntegrationConfig(env);
+  const integrations: Integrations = options.integrations ?? {
+    config: integrationConfig,
+    google: null,
+    ghl: null,
+    aiRoster: integrationConfig.ai_roster.configured ? createAiRosterClient(integrationConfig.ai_roster, (input, init) => globalThis.fetch(input, init)) : null,
+  };
   const app = await buildApp({
     env,
     db: database.db,

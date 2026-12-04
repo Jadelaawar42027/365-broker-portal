@@ -2,7 +2,7 @@
  * File: packages/shared/src/provisioning.ts
  * Purpose: Pure rules for account provisioning (phase H2): the broker's corporate address (firstname, then firstname.lastname
  * when that is taken, then firstname.lastname2, 3, ...; accents and punctuation stripped, middle names dropped), the first and last name sent to Google and
- * GoHighLevel, random temporary passwords, the retry backoff and the account status shown to admins. A suspended GoHighLevel
+ * GoHighLevel, random temporary passwords, the retry backoff and the account status shown to admins (also for the AI bot's roster entry). A suspended GoHighLevel
  * user shows as manual_action: the portal never deletes GHL users, so an admin has to deactivate or remove them in GHL.
  *
  * Functions:
@@ -30,7 +30,7 @@ export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
   manual_action: "Handle in GHL manually",
 };
 
-export const PROVISIONING_SYSTEM_LABELS = { google: "Google Workspace", ghl: "GoHighLevel" } as const;
+export const PROVISIONING_SYSTEM_LABELS = { google: "Google Workspace", ghl: "GoHighLevel", ai_roster: "AI bot" } as const;
 
 const SPECIAL_LETTERS: Record<string, string> = {
   ß: "ss",

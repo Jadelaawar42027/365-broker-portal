@@ -1,6 +1,6 @@
 /**
  * File: apps/api/src/services/provisioning/errors.ts
- * Purpose: The error the Google and GoHighLevel clients throw. Its message is already in plain words for the Accounts
+ * Purpose: The error the Google, GoHighLevel and AI roster clients throw. Its message is already in plain words for the Accounts
  * panel (e.g. "Google: the service account isn't authorized. Check domain-wide delegation."), and it says whether
  * trying again later can help (network trouble, rate limits and server errors) or not (bad credentials or input).
  *
@@ -12,7 +12,7 @@
  */
 import type { ProvisioningSystem } from "@bp/shared";
 
-const SYSTEM_NAMES: Record<ProvisioningSystem, string> = { google: "Google", ghl: "GHL" };
+const SYSTEM_NAMES: Record<ProvisioningSystem, string> = { google: "Google", ghl: "GHL", ai_roster: "AI bot" };
 
 export class ProvisioningError extends Error {
   readonly system: ProvisioningSystem;

@@ -154,11 +154,12 @@ describe("account provisioning routes, both systems configured", () => {
     expect(await ctx.login("ivy@365yachts.org", PASSWORD)).toContain("=");
   });
 
-  it("lists both integrations as configured and tests the connection", async () => {
+  it("lists both integrations as configured (the AI bot roster stays off) and tests the connection", async () => {
     const status = (await ctx.call("GET", "/v1/admin/integrations", { cookie: owner })).json() as { systems: { system: string; configured: boolean }[] };
     expect(status.systems.map((system) => [system.system, system.configured])).toEqual([
       ["google", true],
       ["ghl", true],
+      ["ai_roster", false],
     ]);
     expect((await ctx.call("POST", "/v1/admin/integrations/google/test", { cookie: owner, body: {} })).json()).toEqual({ ok: true, message: "Connected to Google Workspace (domain 365yachts.org)." });
     google.failNext(1, new ProvisioningError("google", "Google: the service account isn't authorized. Check domain-wide delegation.", { status: 401 }));
@@ -243,7 +244,7 @@ describe("account provisioning routes, nothing configured", () => {
       ],
     });
     const integrations = (await ctx.call("GET", "/v1/admin/integrations", { cookie: owner })).json() as { systems: { configured: boolean; problem: string }[] };
-    expect(integrations.systems.map((system) => system.configured)).toEqual([false, false]);
+    expect(integrations.systems.map((system) => system.configured)).toEqual([false, false, false]);
     expect(integrations.systems[0]!.problem).toMatch(/^Missing GOOGLE_SERVICE_ACCOUNT_JSON/);
     expect((await ctx.call("POST", "/v1/admin/integrations/ghl/test", { cookie: owner, body: {} })).json()).toMatchObject({ ok: false, message: expect.stringMatching(/^Not configured/) });
     expect((await ctx.call("PATCH", `/v1/admin/brokers/${created.brokerId}`, { cookie: owner, body: { status: "inactive", leftAt: "2026-10-18" } })).statusCode).toBe(200);

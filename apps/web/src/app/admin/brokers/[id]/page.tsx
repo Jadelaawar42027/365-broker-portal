@@ -4,7 +4,7 @@
  * the two commission splits with their history and a "Change commission" form (SPEC D29), the agreements panel
  * (status, every version, countersign, void and re-issue, signed-outside uploads, SPEC D31),
  * the onboarding record with per-step actions (review, upload on behalf, mark done), every file with its version and
- * uploader, the Accounts panel (365 email, Google Workspace and GoHighLevel status, CRM phone, phase H2), the Persona
+ * uploader, the Accounts panel (365 email, Google Workspace, GoHighLevel and AI bot status, CRM phone and personal phone, phase H2), the Persona
  * panel (docs/SPEC.md), the Matching tags panel (persona tags for lead matching, with admin overrides) and, under them, the Training & quizzes panel with the average quiz score. The owner also sees
  * "Delete this broker" at the bottom, which removes the broker and everything about them for good.
  *
@@ -210,14 +210,14 @@ export default async function BrokerProfilePage({
         </div>
 
         <div className="space-y-5">
-          {accounts ? <AccountsPanel brokerId={broker.id} data={accounts} crmPhone={broker.crmPhone} inactive={broker.status === "inactive"} /> : null}
+          {accounts ? <AccountsPanel brokerId={broker.id} data={accounts} crmPhone={broker.crmPhone} phone={broker.phone} inactive={broker.status === "inactive"} /> : null}
           <PersonaPanel brokerId={broker.id} brokerName={broker.name} persona={data.persona} />
           {personaTags ? <PersonaTagsPanel key={personaTags.extractedAt ?? "none"} brokerId={broker.id} view={personaTags} /> : null}
           {training ? <TrainingPanel brokerId={broker.id} training={training} /> : null}
         </div>
       </div>
       {me.user.role === "owner" ? (
-        <DeleteBrokerSection brokerId={broker.id} brokerName={broker.name} hasExternalAccounts={Boolean(accounts?.systems.some((view) => view.accountId))} />
+        <DeleteBrokerSection brokerId={broker.id} brokerName={broker.name} hasExternalAccounts={Boolean(accounts?.systems.some((view) => view.system !== "ai_roster" && view.accountId))} />
       ) : null}
     </div>
   );
